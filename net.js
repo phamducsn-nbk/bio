@@ -101,7 +101,7 @@ N.login=async()=>{const code=G("ncode").value.trim().toUpperCase(),pw=G("npw").v
  try{const r=await N.post("login",{code,pw},false);
   if(!r||!r.ok){er.textContent=errTxt(r&&r.error);b.disabled=false;b.textContent="Vào học 🚀";return}
   student={name:r.name,class:r.cls||"—",code:r.code,token:r.token,verified:true};store.set("kh_student",student);
-  G("gate").classList.add("hidden");N.visit("code",true);render();toast("✅ Xin chào "+r.name+"!")}
+  handOff(false);G("gate").classList.add("hidden");N.visit("code",true);render();toast("✅ Xin chào "+r.name+"!")}
  catch(e){er.textContent="Không kết nối được máy chủ. Con kiểm tra mạng rồi thử lại nhé.";b.disabled=false;b.textContent="Vào học 🚀"}};
 N.pwForm=()=>{modal(`<h3>🔑 Đổi mật khẩu</h3><input type="password" id="pw1" placeholder="Mật khẩu mới (ít nhất 4 ký tự)" style="width:100%;padding:10px;margin:8px 0"><input type="password" id="pw2" placeholder="Nhập lại mật khẩu mới" style="width:100%;padding:10px"><div id="pwm" class="bad2" style="min-height:22px"></div><div class="row"><button class="btn" onclick="NET.pwDo()">Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
 N.pwDo=async()=>{const a=G("pw1").value,b=G("pw2").value,m=G("pwm");if(a.length<4)return m.textContent="Mật khẩu cần ít nhất 4 ký tự.";if(a!==b)return m.textContent="Hai mật khẩu chưa giống nhau.";
