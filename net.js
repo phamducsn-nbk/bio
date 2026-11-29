@@ -1,0 +1,307 @@
+/* =====================================================================
+   NET – KẾT NỐI GOOGLE SHEETS (module rời, chạy kèm index.html)
+   Tệp này: net.js · Cấu hình công khai: net-config.json (xuất từ tab ☁ Kết nối)
+   Chức năng: đăng nhập mã code · ghi thời lượng học/ôn/kiểm tra · báo cáo độ tin cậy · thi online · cấp mã học sinh
+   Thiếu tệp này hoặc chưa cấu hình: web vẫn chạy bình thường (chỉ nhập tên, lớp, lưu trên máy).
+   ===================================================================== */
+(function(){
+"use strict";
+const N=window.NET={cfg:null,ready:null};
+const G=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const rnd=n=>Math.floor(Math.random()*n);
+N.u={esc,LS,rnd};
+const DEV=(()=>{let d=LS.get("kh_dev",null);if(!d){d=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);LS.set("kh_dev",d)}return d})();
+
+/* ---------- cấu hình ---------- */
+const DEF={url:"",key:"",allowName:true,aiLearn:true,savedAt:0};
+N.on=()=>!!(N.cfg&&N.cfg.url&&N.cfg.key);
+N.aiAllowed=()=>!N.cfg||N.cfg.aiLearn!==false;
+N.adminKey=()=>LS.get("kh_net_admin","");
+N.saveCfg=c=>{N.cfg={...DEF,...c,savedAt:Date.now()};LS.set("kh_net_cfg",N.cfg)};
+N.publicCfg=()=>({app:"khtn-net",url:N.cfg.url,key:N.cfg.key,allowName:N.cfg.allowName!==false,aiLearn:N.cfg.aiLearn!==false,savedAt:N.cfg.savedAt});
+N.ready=(async()=>{let loc=LS.get("kh_net_cfg",null),rem=null;
+ try{const r=await fetch("net-config.json?"+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.app==="khtn-net")rem=j}}catch(e){}
+ N.cfg=(loc&&(!rem||(loc.savedAt||0)>=(rem.savedAt||0)))?loc:(rem||loc||null);
+ if(N.cfg&&!N.cfg.savedAt)N.cfg.savedAt=0;
+ if(N.on()){startTrack();setInterval(()=>N.flush(),30000)}
+ return N.cfg})();
+
+/* ---------- gọi máy chủ ---------- */
+function stu(){try{return typeof student!=="undefined"?student:null}catch(e){return null}}
+N.ident=()=>{const s=stu();return s?{code:s.code||"",token:s.token||"",name:s.name||"",cls:s.class&&s.class!=="—"?s.class:(s.class||""),dev:DEV}:{dev:DEV}};
+N.post=async(a,p,admin,keep)=>{if(!N.on())throw new Error("noconfig");
+ const body={a,key:N.cfg.key,...(admin?{admin:N.adminKey()}:N.ident()),...(p||{})};
+ const ac=new AbortController(),t=setTimeout(()=>ac.abort(),28000);
+ try{const r=await fetch(N.cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow",signal:ac.signal,keepalive:!!keep&&JSON.stringify(body).length<60000});
+  return await r.json()}finally{clearTimeout(t)}};
+const errTxt=e=>({bad:"Mã code hoặc mật khẩu chưa đúng.",locked:"Nhập sai nhiều lần. Con chờ khoảng 15 phút rồi thử lại nhé.",key:"Khóa kết nối không khớp. Nhờ thầy/cô kiểm tra lại cài đặt.",admin:"Khóa quản trị chưa đúng (tab ☁ Kết nối).",login:"Bài này yêu cầu đăng nhập bằng mã code. Con hãy đăng nhập lại (có thể mật khẩu vừa được đổi).",name:"Con cần nhập họ tên hoặc mã code trước.",early:"Chưa đến giờ làm bài.",closed:"Bài thi đã đóng.",done:"Con đã nộp bài thi này rồi.",rate:"Con gửi quá nhanh, chờ một chút nhé.",auth:"Phiên đăng nhập không hợp lệ, hãy đăng nhập lại."}[e]||("Lỗi: "+e));
+N.errTxt=errTxt;
+
+/* ---------- hàng đợi sự kiện học tập ---------- */
+const QK="kh_netq";let flushing=false;
+N.ev=row=>{const s=stu();if(!N.on()||!s||!s.name||(typeof adminOK!=="undefined"&&adminOK&&typeof asStudent!=="undefined"&&asStudent))return;
+ const q=LS.get(QK,[]);q.push({t:Date.now(),...row});if(q.length>600)q.splice(0,q.length-600);LS.set(QK,q);if(q.length>=12)N.flush()};
+N.flush=async(keep)=>{if(!N.on()||flushing)return;const q=LS.get(QK,[]);if(!q.length||!stu())return;flushing=true;const part=q.slice(0,80);
+ try{const r=await N.post("log",{rows:part},false,keep);if(r&&r.ok){const cur=LS.get(QK,[]);LS.set(QK,cur.slice(part.length))}}catch(e){}finally{flushing=false}};
+
+/* ---------- đo thời gian học thật (chỉ tính khi tab đang mở + có thao tác) ---------- */
+let seg=null,lastAct=Date.now(),tickT=0;
+const ctxNow=()=>{try{if(typeof V==="undefined")return null;if(window.NET_EXAM)return{mode:"exam",lesson:"",sec:"exam"};
+  if(V.name!=="lesson"||!V.lesson)return null;const sec=V.sec||"map";
+  const inTest=(typeof T!=="undefined"&&T&&!T.done);
+  return{mode:(sec==="test"||inTest)?"test":sec==="review"?"review":"learn",lesson:V.lesson,sec}}catch(e){return null}};
+const same=(a,b)=>a&&b&&a.mode===b.mode&&a.lesson===b.lesson&&a.sec===b.sec;
+function pushSeg(force){if(!seg)return null;const s=seg;seg=null;if(s.mode==="exam")return s;
+ if(s.wall<5&&!force)return s;if(s.wall>=1||s.act>=1)N.ev({ev:"time",mode:s.mode,lesson:s.lesson,sec:s.sec,act:s.act,wall:s.wall,hid:s.hid});return s}
+function tick(){const c=ctxNow(),now=Date.now();
+ if(!same(seg,c)){pushSeg();seg=c?{...c,act:0,wall:0,hid:0}:null}
+ if(seg&&!document.hidden){seg.wall++;if(now-lastAct<45000)seg.act++;if(seg.wall>=120){const k={...seg};pushSeg();seg={...k,act:0,wall:0,hid:0}}}}
+function startTrack(){if(tickT)return;tickT=setInterval(tick,1000);
+ const touch=()=>{lastAct=Date.now()};["pointerdown","keydown","scroll","touchstart","input"].forEach(e=>addEventListener(e,touch,{passive:true,capture:true}));
+ document.addEventListener("visibilitychange",()=>{if(document.hidden){if(seg)seg.hid++;pushSeg();N.flush(true)}});
+ addEventListener("pagehide",()=>{pushSeg();N.flush(true)})}
+N.endSeg=()=>pushSeg(true);
+
+/* ---------- móc từ web chính ---------- */
+let lastQ=0;
+N.score=r=>{if(!N.on())return;
+ if(r.kind==="practice"){const now=Date.now(),dt=lastQ&&now-lastQ<120000?now-lastQ:0;lastQ=now;
+  N.ev({ev:"q",lesson:r.lesson,sec:"review",score:r.ok?1:0,max:1,info:JSON.stringify({dt,type:r.type})})}
+ else if(r.kind==="test"){let sec=0;try{sec=Math.round(T.mins*60-Math.max(0,T.end-Date.now())/1000)}catch(e){}
+  const s=pushSeg(true);N.ev({ev:"test",lesson:r.lesson,sec:"test",mode:"test",act:sec,hid:s?s.hid:0,score:r.score,max:10,info:JSON.stringify({n:(r.mc?.[1]||0)+(r.tf?.[1]||0),mc:r.mc,tf:r.tf})});N.flush()}};
+N.aiUsed=()=>N.ev({ev:"ai",lesson:typeof V!=="undefined"?V.lesson:"",mode:"learn"});
+
+/* ---------- màn hình đăng nhập học sinh ---------- */
+let gTab=LS.get("kh_gtab","code");
+N.gate=()=>{const g=G("gate");g.classList.remove("hidden");const allow=N.cfg.allowName!==false;if(!allow)gTab="code";
+ const s=stu();
+ g.innerHTML=`<div class="gb"><div style="font-size:54px">🌿🦋🐢</div><h1>HỆ THỐNG TỰ HỌC<br>KHTN &amp; SINH HỌC</h1>
+ <div class="seg" style="margin:10px 0">${[["code","🔑 NHẬP MÃ CODE"],...(allow?[["name","✏️ NHẬP TÊN, LỚP"]]:[])].map(([k,t])=>`<button class="${gTab===k?"on":""}" onclick="NET.gTab('${k}')">${t}</button>`).join("")}</div>
+ ${gTab==="code"?`<p class="muted" style="margin:4px 0 10px">Nhập mã code và mật khẩu thầy/cô đã cấp. Kết quả học tập của con sẽ được ghi nhận chính xác.</p>
+ <input id="ncode" type="text" placeholder="Mã code (ví dụ: NBK0014)" autocomplete="username" autocapitalize="characters" style="text-transform:uppercase" value="${esc(s?.code||"")}"><input id="npw" type="password" placeholder="Mật khẩu" autocomplete="current-password" onkeydown="if(event.key==='Enter')NET.login()">
+ <div id="nerr" class="bad2" style="min-height:22px;margin-top:4px"></div>
+ <div class="row" style="justify-content:center;margin-top:6px"><button class="btn" id="nbtn" onclick="NET.login()" style="font-size:18px;padding:11px 26px">Vào học 🚀</button></div>
+ <div class="muted" style="margin-top:8px;font-size:13px">Quên mật khẩu? Con nhờ thầy/cô cấp lại nhé.</div>`
+ :`<p class="muted" style="margin:4px 0 10px">Nhập họ tên và lớp để hệ thống ghi nhận nỗ lực học tập của con. <i>(Chế độ này chưa xác thực bằng mã code.)</i></p>
+ <input id="sn" type="text" placeholder="Họ và tên của con" autocomplete="name" value="${esc(s&&!s.code?s.name:"")}"><input id="sc" type="text" placeholder="Lớp (ví dụ: 7A2)" value="${esc(s&&!s.code?s.class:"")}" onkeydown="if(event.key==='Enter')saveStu()">
+ <div class="row" style="justify-content:center;margin-top:10px"><button class="btn" onclick="saveStu()" style="font-size:18px;padding:11px 26px">Vào học 🚀</button><button class="btn sec" onclick="skipStu()">Bỏ qua</button></div>`}
+ <div class="muted" style="margin-top:14px;font-size:14px">Giao diện: ${VM.map(([k,i,n])=>`<button class="btn sec sm" data-vm="${k}" style="margin:2px">${i} ${n}</button>`).join("")}</div>
+ <div style="margin-top:12px"><a href="#" onclick="event.preventDefault();askAdmin()" style="color:var(--mut);font-size:13px">🔐 Quản trị</a></div></div>`;applyView();
+ setTimeout(()=>G(gTab==="code"?"ncode":"sn")?.focus(),60)};
+N.gTab=k=>{gTab=k;LS.set("kh_gtab",k);N.gate()};
+N.login=async()=>{const code=G("ncode").value.trim().toUpperCase(),pw=G("npw").value,er=G("nerr"),b=G("nbtn");
+ if(!code||!pw){er.textContent="Con hãy nhập đủ mã code và mật khẩu nhé.";return}
+ b.disabled=true;b.textContent="Đang kiểm tra…";er.textContent="";
+ try{const r=await N.post("login",{code,pw},false);
+  if(!r||!r.ok){er.textContent=errTxt(r&&r.error);b.disabled=false;b.textContent="Vào học 🚀";return}
+  student={name:r.name,class:r.cls||"—",code:r.code,token:r.token,verified:true};store.set("kh_student",student);
+  G("gate").classList.add("hidden");render();toast("✅ Xin chào "+r.name+"!")}
+ catch(e){er.textContent="Không kết nối được máy chủ. Con kiểm tra mạng rồi thử lại nhé.";b.disabled=false;b.textContent="Vào học 🚀"}};
+N.pwForm=()=>{modal(`<h3>🔑 Đổi mật khẩu</h3><input type="password" id="pw1" placeholder="Mật khẩu mới (ít nhất 4 ký tự)" style="width:100%;padding:10px;margin:8px 0"><input type="password" id="pw2" placeholder="Nhập lại mật khẩu mới" style="width:100%;padding:10px"><div id="pwm" class="bad2" style="min-height:22px"></div><div class="row"><button class="btn" onclick="NET.pwDo()">Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
+N.pwDo=async()=>{const a=G("pw1").value,b=G("pw2").value,m=G("pwm");if(a.length<4)return m.textContent="Mật khẩu cần ít nhất 4 ký tự.";if(a!==b)return m.textContent="Hai mật khẩu chưa giống nhau.";
+ try{const r=await N.post("pw_change",{pw:a});if(r&&r.ok){student.token=r.token;store.set("kh_student",student);closeModal();toast("✅ Đã đổi mật khẩu")}else m.textContent=errTxt(r&&r.error)}catch(e){m.textContent="Không kết nối được máy chủ."}};
+N.badge=()=>{const s=stu();return s&&s.code?` · <span title="Đã xác thực bằng mã code" style="color:#15803d">✔ ${esc(s.code)}</span> · <a href="#" onclick="event.preventDefault();NET.pwForm()">🔑 Đổi mật khẩu</a>`:""};
+
+/* ---------- QUẢN TRỊ: ☁ Kết nối · mã học sinh · báo cáo · thi online ---------- */
+const nd=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d");
+const AS={tab:"c",stu:null,gen:null,rep:null,repCls:"",exams:null,res:null,qs:""};
+const ATAB=[["c","🔌 Kết nối"],["s","🎓 Mã học sinh"],["r","📊 Báo cáo & độ tin cậy"],["e","🌐 Thi online"]];
+N.admin=()=>{const m=G("main");
+ m.innerHTML=`<div class="card"><h2>☁ Kết nối Google Sheets · Mã học sinh · Thi online</h2>
+ <div class="tabs" style="margin-bottom:10px">${ATAB.map(([k,n])=>`<button class="${AS.tab===k?"on":""}" onclick="NET.tab('${k}')">${n}</button>`).join("")}</div><div id="nadm"></div></div>`;
+ ({c:tabConn,s:tabStu,r:tabRep,e:tabExam})[AS.tab]()};
+N.tab=k=>{AS.tab=k;N.admin()};
+const need=()=>{if(N.on()&&N.adminKey())return true;toast("Hãy cài đặt kết nối và khóa quản trị ở tab 🔌 Kết nối trước.","err");return false};
+const ts=t=>t?new Date(t).toLocaleString("vi-VN"):"";
+
+/* --- 1. Kết nối --- */
+function tabConn(){const c=N.cfg||DEF;
+ G("nadm").innerHTML=`<div class="fb info">Nơi lưu kết quả học tập của học sinh: một Google Sheet của thầy/cô. Cài mã <b>Code.gs</b> (tệp kèm theo) vào Sheet, triển khai thành “Ứng dụng web”, rồi dán địa chỉ vào đây.</div>
+ <div class="fg"><label>Địa chỉ Web app (kết thúc bằng /exec)</label><input type="text" id="nc_url" style="width:100%" value="${esc(c.url)}" placeholder="https://script.google.com/macros/s/…/exec"></div>
+ <div class="row" style="gap:14px;align-items:flex-start"><div class="fg" style="flex:1;min-width:220px"><label>Khóa chung LOG_KEY <span class="muted">(công khai, chỉ cho phép ghi)</span></label><input type="text" id="nc_key" style="width:100%" value="${esc(c.key)}"></div>
+ <div class="fg" style="flex:1;min-width:220px"><label>Khóa quản trị ADMIN_KEY <span class="muted">(chỉ lưu trên máy này, KHÔNG đưa lên GitHub)</span></label><input type="password" id="nc_adm" style="width:100%" value="${esc(N.adminKey())}" autocomplete="off"></div></div>
+ <div class="fg"><label><input type="checkbox" id="nc_name" ${c.allowName!==false?"checked":""}> Cho phép học sinh vào bằng <b>nhập tên, lớp</b> (chưa xác thực). Bỏ chọn để bắt buộc dùng mã code.</label></div>
+ <div class="fg"><label><input type="checkbox" id="nc_ai" ${c.aiLearn!==false?"checked":""}> Cho phép học sinh dùng <b>trợ lý AI tra cứu</b> trong lúc học (luôn tắt khi đang làm bài kiểm tra). Mỗi lượt hỏi được ghi lại.</label></div>
+ <div class="row"><button class="btn" onclick="NET.saveConn()">💾 Lưu & kiểm tra kết nối</button><button class="btn blue" onclick="NET.dlCfg()">⬇ Tải net-config.json</button></div>
+ <div id="nc_msg" style="margin-top:8px"></div>
+ <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Các bước đưa lên mạng</summary><ol style="line-height:1.7"><li>Lưu cài đặt, bấm <b>Tải net-config.json</b>.</li><li>Tải lên GitHub, cùng thư mục với <code>index.html</code>: <code>index.html</code>, <code>esl.js</code>, <code>net.js</code>, <code>esl-data.json</code>, <code>net-config.json</code>.</li><li>Học sinh mở trang sẽ thấy màn hình đăng nhập 2 lựa chọn. Kết quả tự gửi về Google Sheet.</li></ol><p class="muted">Khóa quản trị chỉ dùng để cấp mã, đặt lại mật khẩu, xem báo cáo và tạo bài thi; khóa này không nằm trong tệp công khai nào.</p></details>`}
+N.saveConn=async()=>{const url=G("nc_url").value.trim(),key=G("nc_key").value.trim();LS.set("kh_net_admin",G("nc_adm").value.trim());
+ N.saveCfg({url,key,allowName:G("nc_name").checked,aiLearn:G("nc_ai").checked});const m=G("nc_msg");
+ if(!url||!key){m.innerHTML=`<div class="fb hint">Đã lưu. Cần nhập cả địa chỉ và khóa chung để kết nối.</div>`;return}
+ m.innerHTML=`<div class="muted">Đang kiểm tra…</div>`;
+ try{const r=await N.post("ping");if(!r||!r.ok){m.innerHTML=`<div class="fb bad">Máy chủ trả lời: ${esc(errTxt(r&&r.error))}</div>`;return}
+  let a="";if(N.adminKey()){const q=await N.post("students_list",{},true);a=q&&q.ok?` · Khóa quản trị đúng (${q.items.length} học sinh đã cấp mã).`:` · <b>Khóa quản trị chưa đúng.</b>`}else a=" · Chưa nhập khóa quản trị.";
+  m.innerHTML=`<div class="fb good">✅ Kết nối thành công${a}</div>`;startTrackSafe()}
+ catch(e){m.innerHTML=`<div class="fb bad">Không kết nối được. Kiểm tra lại địa chỉ Web app và quyền “Anyone”.</div>`}};
+const startTrackSafe=()=>{};
+N.dlCfg=()=>{if(!N.on())return toast("Chưa có cấu hình để tải","err");download(new Blob([JSON.stringify(N.publicCfg(),null,1)],{type:"application/json"}),"net-config.json");toast("✅ Đã tải net-config.json – tải lên GitHub cùng index.html")};
+
+/* --- 2. Mã học sinh --- */
+const PWC={num:"0123456789",mix:"abcdefghjkmnpqrstuvwxyz23456789"};
+const genPw=(n,t)=>{const s=PWC[t]||PWC.mix;let o="";const a=crypto.getRandomValues(new Uint32Array(n));for(let i=0;i<n;i++)o+=s[a[i]%s.length];return o};
+function parseList(txt){const L=txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>s.split(/[\t;,]/).map(x=>x.trim()));return rowsToStu(L)}
+function rowsToStu(rows){rows=rows.filter(r=>r&&r.some(x=>String(x||"").trim()));if(!rows.length)return[];
+ const h=rows[0].map(x=>nd(x));let ni=h.findIndex(x=>/ho.*ten|^ten$|name|hoc sinh/.test(x)),ci=h.findIndex(x=>/^lop|class/.test(x)),mi=h.findIndex(x=>/^ma\b|code|ma hs|ma so/.test(x));
+ let start=0;if(ni>=0||ci>=0)start=1;else{ni=0;ci=1;mi=-1}if(ni<0)ni=0;if(ci<0)ci=ni===0?1:0;
+ return rows.slice(start).map(r=>({name:String(r[ni]||"").trim(),cls:String(r[ci]||"").trim().toUpperCase(),code:mi>=0?String(r[mi]||"").trim().toUpperCase():""})).filter(x=>x.name)}
+function tabStu(){const o=LS.get("kh_net_gen",{prefix:"NBK",digits:4,start:1,pwlen:6,pwtype:"mix",cont:true});AS.opt=o;
+ G("nadm").innerHTML=`<div class="fb info">Nạp danh sách học sinh các lớp → chọn kiểu mã → hệ thống tạo mã và mật khẩu → gửi lên Google Sheet và tải file để in phát cho học sinh. <b>Mật khẩu chỉ hiện một lần ở bước này</b> (máy chủ chỉ lưu bản mã hóa), nên hãy tải file ngay.</div>
+ <div class="row" style="align-items:flex-start;gap:14px"><div class="fg" style="flex:1;min-width:260px"><label>① Danh sách học sinh – tải Excel/CSV (cột <b>Họ tên</b>, <b>Lớp</b>) hoặc dán vào ô dưới (mỗi dòng: Họ tên, Lớp)</label>
+ <input type="file" id="ns_file" accept=".xlsx,.csv,.txt" onchange="NET.stuFile(this.files[0])"><button class="btn sec sm" onclick="NET.stuTpl()">⬇ Mẫu Excel</button>
+ <textarea id="ns_txt" rows="4" style="width:100%;margin-top:6px" placeholder="Nguyễn Văn An, 10A1&#10;Trần Thị Bình, 10A1" oninput="NET.stuPaste()"></textarea></div>
+ <div class="fg" style="min-width:260px"><label>② Kiểu mã code</label><div class="row"><span>Ký tự đầu</span><input type="text" id="ns_pre" value="${esc(o.prefix)}" style="width:80px;text-transform:uppercase" oninput="NET.genPrev()"><span>Số chữ số</span><input type="number" id="ns_dg" value="${o.digits}" min="2" max="8" style="width:64px" oninput="NET.genPrev()"><span>Bắt đầu từ</span><input type="number" id="ns_st" value="${o.start}" min="1" style="width:80px" oninput="NET.genPrev()"></div>
+ <div class="muted" id="ns_ex" style="margin:4px 0"></div>
+ <label>Mật khẩu ban đầu</label><div class="row"><select id="ns_pt"><option value="mix" ${o.pwtype==="mix"?"selected":""}>chữ + số (khó đoán)</option><option value="num" ${o.pwtype==="num"?"selected":""}>chỉ số</option></select><span>độ dài</span><input type="number" id="ns_pl" value="${o.pwlen}" min="4" max="12" style="width:64px"></div>
+ <label style="display:block;margin-top:6px"><input type="checkbox" id="ns_ct" ${o.cont?"checked":""}> Tiếp nối số thứ tự đã cấp trước đó (tránh trùng mã)</label></div></div>
+ <div class="row"><button class="btn" onclick="NET.genDo()">⚙ Tạo mã & mật khẩu</button></div>
+ <div id="ns_prev"></div><div id="ns_srv" style="margin-top:16px"></div>`;NET.genPrev();srvList()}
+N.genPrev=()=>{const p=(G("ns_pre").value||"").toUpperCase(),d=+G("ns_dg").value||4,s=+G("ns_st").value||1;G("ns_ex").textContent=`Ví dụ: ${p}${String(s).padStart(d,"0")}, ${p}${String(s+1).padStart(d,"0")}… (dài ${p.length+d} ký tự)`};
+N.stuFile=async f=>{if(!f)return;try{let rows;if(/\.xlsx$/i.test(f.name)){const sh=await xlsxSheets(await f.arrayBuffer());const use=sh.find(x=>!/hướng dẫn/i.test(x.name))||sh[0];rows=use.rows}else rows=(await f.text()).split(/\r?\n/).map(s=>s.split(/[\t;,]/));AS.stu=rowsToStu(rows);toast(`Đã đọc ${AS.stu.length} học sinh`)}catch(e){toast("Không đọc được tệp: "+e.message,"err")}};
+N.stuPaste=()=>{AS.stu=parseList(G("ns_txt").value)};
+N.stuTpl=()=>download(buildWorkbook([{name:"HocSinh",head:["Họ tên","Lớp"],rows:[["Nguyễn Văn An","10A1"],["Trần Thị Bình","10A1"],["Lê Minh Châu","10A2"]],widths:[28,10]}],[["Hướng dẫn"],["Cột A: Họ tên · Cột B: Lớp. Mỗi học sinh một dòng. Xóa 3 dòng ví dụ rồi nhập danh sách thật."]]),"Mau-danh-sach-hoc-sinh.xlsx");
+async function srvList(){const b=G("ns_srv");if(!N.on()||!N.adminKey()){b.innerHTML=`<div class="muted">Chưa kết nối máy chủ (tab 🔌 Kết nối) – vẫn tạo và tải được file, nhưng cần kết nối để học sinh đăng nhập được.</div>`;return}
+ b.innerHTML=`<div class="muted">Đang tải danh sách đã cấp…</div>`;
+ try{const r=await N.post("students_list",{},true);if(!r.ok){b.innerHTML=`<div class="fb bad">${esc(errTxt(r.error))}</div>`;return}AS.srv=r.items;drawSrv()}catch(e){b.innerHTML=`<div class="fb bad">Không kết nối được máy chủ.</div>`}}
+function drawSrv(){const b=G("ns_srv"),q=nd(AS.qs||""),L=(AS.srv||[]).filter(x=>!q||nd(x.name+" "+x.code+" "+x.cls).includes(q));
+ b.innerHTML=`<h3>🗂 Học sinh đã có mã trên máy chủ (${(AS.srv||[]).length})</h3><div class="row"><input type="text" placeholder="Tìm tên, mã, lớp…" value="${esc(AS.qs||"")}" oninput="AS_qs(this.value)" style="min-width:200px"><button class="btn sec sm" onclick="NET.resetClass()">🔄 Đặt lại mật khẩu cả một lớp</button></div>
+ <div style="max-height:320px;overflow:auto"><table class="t"><tr><th>Mã</th><th>Họ tên</th><th>Lớp</th><th></th></tr>${L.slice(0,300).map(x=>`<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${esc(x.cls)}</td><td><button class="btn sec sm" onclick="NET.reset('${esc(x.code)}')">🔄 Đặt lại mật khẩu</button></td></tr>`).join("")}</table></div>`}
+window.AS_qs=v=>{AS.qs=v;drawSrv();const i=document.querySelector("#ns_srv input");if(i){i.focus();i.setSelectionRange(v.length,v.length)}};
+N.genDo=async()=>{if(!AS.stu||!AS.stu.length)return toast("Hãy tải danh sách hoặc dán danh sách học sinh trước","err");
+ const o={prefix:(G("ns_pre").value||"").toUpperCase().replace(/[^A-Z0-9]/g,""),digits:Math.max(2,Math.min(8,+G("ns_dg").value||4)),start:Math.max(1,+G("ns_st").value||1),pwlen:Math.max(4,Math.min(12,+G("ns_pl").value||6)),pwtype:G("ns_pt").value,cont:G("ns_ct").checked};LS.set("kh_net_gen",o);
+ let n=o.start;if(o.cont&&AS.srv){const re=new RegExp("^"+o.prefix+"(\\d+)$");AS.srv.forEach(x=>{const m=re.exec(x.code);if(m)n=Math.max(n,+m[1]+1)})}
+ const used=new Set((AS.srv||[]).map(x=>x.code));
+ const exist=new Map((AS.srv||[]).map(x=>[nd(x.name)+"|"+nd(x.cls),x.code]));let dup=0;
+ const out=AS.stu.map(s=>{let code=s.code;if(!code){const k=nd(s.name)+"|"+nd(s.cls);if(o.cont&&exist.has(k)){code=exist.get(k);dup++}else{do{code=o.prefix+String(n++).padStart(o.digits,"0")}while(used.has(code));}}used.add(code);return{code,name:s.name,cls:s.cls||"—",pw:genPw(o.pwlen,o.pwtype)}});
+ AS.gen=out;drawGen(dup)};
+function drawGen(dup){const g=AS.gen,b=G("ns_prev");
+ b.innerHTML=`<h3>③ Đã tạo ${g.length} mã${dup?` <span class="muted">(${dup} học sinh đã có mã nên giữ mã cũ và cấp mật khẩu mới)</span>`:""}</h3>
+ <div class="row"><button class="btn" onclick="NET.genSend()">☁ Gửi lên Google Sheet</button><button class="btn blue" onclick="NET.genXlsx()">⬇ Tải Excel (để in)</button><button class="btn warn" onclick="NET.genCards()">🖨 In thẻ đăng nhập</button></div><div id="ns_sm" style="margin:6px 0"></div>
+ <div style="max-height:300px;overflow:auto"><table class="t"><tr><th>#</th><th>Mã code</th><th>Họ tên</th><th>Lớp</th><th>Mật khẩu</th></tr>${g.slice(0,400).map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${esc(x.cls)}</td><td><code>${esc(x.pw)}</code></td></tr>`).join("")}</table></div>`}
+N.genSend=async()=>{if(!need())return;const g=AS.gen,m=G("ns_sm");let sent=0;
+ try{for(let i=0;i<g.length;i+=60){m.innerHTML=`<div class="muted">Đang gửi ${Math.min(g.length,i+60)}/${g.length}…</div>`;const r=await N.post("students_put",{rows:g.slice(i,i+60)},true);if(!r||!r.ok){m.innerHTML=`<div class="fb bad">${esc(errTxt(r&&r.error))}</div>`;return}sent+=r.n}
+  m.innerHTML=`<div class="fb good">✅ Đã gửi ${sent} học sinh lên Google Sheet. Hãy tải file Excel / in thẻ để phát cho học sinh.</div>`;AS.sent=true;srvList()}
+ catch(e){m.innerHTML=`<div class="fb bad">Gửi chưa xong, kiểm tra mạng rồi thử lại.</div>`}};
+const safeName=(s,u)=>{let n=String(s).replace(/[\\\/\?\*\[\]:]/g,"").slice(0,28)||"Lop";let k=n,i=2;while(u.has(k))k=n.slice(0,25)+"_"+i++;u.add(k);return k};
+N.genXlsx=()=>{const g=AS.gen;if(!g)return;const u=new Set(["TatCa"]),cl=[...new Set(g.map(x=>x.cls))].sort();
+ const mk=(name,L)=>({name,head:["STT","Mã code","Họ tên","Lớp","Mật khẩu"],rows:L.map((x,i)=>[i+1,x.code,x.name,x.cls,x.pw]),widths:[6,14,30,10,14]});
+ download(buildWorkbook([mk("TatCa",g),...cl.map(c=>mk(safeName(c,u),g.filter(x=>x.cls===c)))],[["Hướng dẫn"],["Mỗi học sinh một mã code và mật khẩu ban đầu. In từng sheet theo lớp, cắt phát cho học sinh. Học sinh có thể tự đổi mật khẩu sau khi đăng nhập."],["Giữ file này an toàn: mật khẩu không thể xem lại trên máy chủ (chỉ có thể đặt lại)."]]),`Ma-dang-nhap-${new Date().toISOString().slice(0,10)}.xlsx`);toast("✅ Đã tải file mã đăng nhập")};
+N.genCards=(list)=>{const g=list||AS.gen;if(!g||!g.length)return;const url=location.origin+location.pathname.replace(/[^\/]*$/,"");
+ const cards=g.map(x=>`<div class="c"><div class="h">HỆ THỐNG TỰ HỌC KHTN &amp; SINH HỌC</div><div class="u">${esc(url)}</div><div class="n">${esc(x.name)}</div><div class="k">Lớp ${esc(x.cls)}</div><table><tr><td>Mã code</td><td><b>${esc(x.code)}</b></td></tr><tr><td>Mật khẩu</td><td><b>${esc(x.pw)}</b></td></tr></table><div class="f">Con có thể đổi mật khẩu sau khi đăng nhập. Quên mật khẩu, nhờ thầy/cô cấp lại.</div></div>`).join("");
+ const html=`<!doctype html><meta charset="utf-8"><title>Thẻ đăng nhập</title><style>@page{size:A4;margin:8mm}body{font-family:Arial,sans-serif;margin:0}.g{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.c{border:1.5px dashed #444;border-radius:8px;padding:8px 10px;height:62mm;box-sizing:border-box;page-break-inside:avoid;overflow:hidden}.h{font-weight:700;color:#15803d;font-size:11pt}.u{font-size:8.5pt;color:#555;word-break:break-all}.n{font-size:14pt;font-weight:700;margin-top:6px}.k{font-size:10.5pt;margin-bottom:4px}table{border-collapse:collapse;width:100%}td{border:1px solid #999;padding:4px 8px;font-size:12pt}td:first-child{width:30%;background:#f1f5f9}.f{font-size:8pt;color:#666;margin-top:4px}@media screen{body{background:#eee;padding:10px}.c{background:#fff}}</style><div class="g">${cards}</div><script>onload=()=>setTimeout(()=>print(),400)<\/script>`;
+ const w=window.open(URL.createObjectURL(new Blob([html],{type:"text/html"})),"_blank");if(!w){download(new Blob([html],{type:"text/html"}),"The-dang-nhap.html");toast("Trình duyệt chặn cửa sổ in – đã tải file The-dang-nhap.html, mở file rồi in")}};
+N.reset=async code=>{if(!need())return;const x=(AS.srv||[]).find(s=>s.code===code);if(!x)return;const o=LS.get("kh_net_gen",{pwlen:6,pwtype:"mix"}),pw=genPw(o.pwlen||6,o.pwtype||"mix");
+ try{const r=await N.post("student_reset",{code,pw},true);if(!r||!r.ok)return toast(errTxt(r&&r.error),"err");AS.last=[{code:x.code,name:x.name,cls:x.cls,pw}];
+  modal(`<h3>🔄 Đã đặt lại mật khẩu</h3><p><b>${esc(x.name)}</b> · lớp ${esc(x.cls)}</p><table class="t"><tr><td>Mã code</td><td><b>${esc(x.code)}</b></td></tr><tr><td>Mật khẩu mới</td><td><b style="font-size:20px">${esc(pw)}</b></td></tr></table><p class="muted">Ghi lại hoặc in ngay – mật khẩu không xem lại được.</p><div class="row"><button class="btn warn" onclick="NET.genCards(AS_last())">🖨 In thẻ</button><button class="btn" onclick="closeModal()">Đóng</button></div>`)}catch(e){toast("Không kết nối được máy chủ","err")}};
+window.AS_last=()=>AS.last;
+N.resetClass=()=>{if(!need())return;const cl=[...new Set((AS.srv||[]).map(x=>x.cls))].sort();modal(`<h3>🔄 Đặt lại mật khẩu cả lớp</h3><select id="rc_cls" style="width:100%;margin:8px 0">${cl.map(c=>`<option>${esc(c)}</option>`).join("")}</select><div class="row"><button class="btn" onclick="NET.resetClassDo()">Đặt lại</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
+N.resetClassDo=async()=>{const c=G("rc_cls").value,L=(AS.srv||[]).filter(x=>x.cls===c);if(!confirm(`Đặt lại mật khẩu cho ${L.length} học sinh lớp ${c}? Mật khẩu cũ sẽ không dùng được nữa.`))return;
+ const o=LS.get("kh_net_gen",{pwlen:6,pwtype:"mix"}),g=L.map(x=>({...x,pw:genPw(o.pwlen||6,o.pwtype||"mix")}));
+ try{for(const x of g){const r=await N.post("student_reset",{code:x.code,pw:x.pw},true);if(!r||!r.ok)throw new Error(r&&r.error)}AS.gen=g;closeModal();AS.tab="s";N.admin();drawGen(0);toast(`✅ Đã đặt lại mật khẩu ${g.length} học sinh – tải file hoặc in thẻ ngay`)}catch(e){toast("Chưa xong: "+(e.message||e),"err")}};
+
+/* --- 3. Báo cáo & độ tin cậy --- */
+function tabRep(){G("nadm").innerHTML=`<div class="fb info">Báo cáo tổng hợp từ Google Sheet: thời lượng <b>học</b> và <b>ôn tập</b> được tính theo thời gian <i>thực sự có thao tác</i> (tab đang mở, có bấm/gõ/cuộn), cùng kết quả luyện tập và kiểm tra. Cột <b>Độ tin cậy</b> cho biết dữ liệu có đáng tin hay không.</div>
+ <div class="row"><button class="btn" onclick="NET.repLoad()">🔄 Cập nhật báo cáo</button><select id="rp_cls" onchange="AS.repCls=this.value;NET.repDraw()"><option value="">Tất cả lớp</option></select><button class="btn blue sm" onclick="NET.repXlsx()">⬇ Xuất Excel</button></div>
+ <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:700">Độ tin cậy được tính thế nào?</summary><ul style="line-height:1.6"><li><b>Tự nhập tên</b> (không dùng mã code): trừ điểm, vì ai cũng có thể nhập tên người khác.</li><li><b>Mở trang lâu nhưng ít thao tác</b>: thời gian mở trang nhiều mà ít bấm/cuộn.</li><li><b>Trả lời luyện tập quá nhanh</b>: trung vị dưới 2,5 giây mỗi câu (nghi đoán mò).</li><li><b>Bài kiểm tra làm quá nhanh</b> hoặc <b>rời màn hình nhiều lần</b>.</li><li><b>Điểm kiểm tra cao hơn nhiều so với luyện tập</b>, hoặc điểm cao nhưng gần như chưa học.</li><li><b>Vi phạm quy chế thi online</b>; <b>dùng chung thiết bị</b> với nhiều tên.</li></ul><p class="muted">≥ 75: Tin cậy · 50–74: Cần xem lại · dưới 50: Nghi vấn. Đây là gợi ý để thầy/cô xem xét, không phải kết luận gian lận. Số liệu do trình duyệt của học sinh gửi nên không tuyệt đối; điểm thi online được chấm tại máy chủ nên đáng tin hơn.</p></details><div id="rp_box"><div class="muted">Bấm “Cập nhật báo cáo”.</div></div>`;if(AS.rep)N.repDraw()}
+N.repLoad=async()=>{if(!need())return;G("rp_box").innerHTML=`<div class="muted">Đang tổng hợp…</div>`;try{const r=await N.post("report",{},true);if(!r||!r.ok){G("rp_box").innerHTML=`<div class="fb bad">${esc(errTxt(r&&r.error))}</div>`;return}AS.rep=r;N.repDraw()}catch(e){G("rp_box").innerHTML=`<div class="fb bad">Không kết nối được máy chủ.</div>`}};
+N.repDraw=()=>{const r=AS.rep;if(!r)return;const cl=[...new Set(r.rows.map(x=>x[1]))].sort(),sel=G("rp_cls");if(sel&&sel.options.length<=1){cl.forEach(c=>{const o=document.createElement("option");o.textContent=c;sel.append(o)});sel.value=AS.repCls||""}
+ const L=r.rows.filter(x=>!AS.repCls||x[1]===AS.repCls),col={"Tin cậy":"#15803d","Cần xem lại":"#b45309","Nghi vấn":"#b91c1c"};
+ const sum=["Tin cậy","Cần xem lại","Nghi vấn"].map(k=>`<span style="color:${col[k]};font-weight:700">${k}: ${L.filter(x=>x[12]===k).length}</span>`).join(" · ");
+ G("rp_box").innerHTML=`<div style="margin:6px 0">${L.length} học sinh · ${sum} <span class="muted">· cập nhật ${ts(r.at)}</span></div><div style="overflow:auto;max-height:520px"><table class="t"><tr>${r.head.map((h,i)=>`<th class="${i>=3&&i<=11?"n":""}">${esc(h)}</th>`).join("")}</tr>${L.map(x=>`<tr>${x.map((v,i)=>`<td class="${i>=3&&i<=11?"n":""}" ${i===12?`style="color:${col[v]||"inherit"};font-weight:700"`:""}>${esc(v)}</td>`).join("")}</tr>`).join("")}</table></div>`};
+N.repXlsx=()=>{const r=AS.rep;if(!r)return toast("Hãy cập nhật báo cáo trước","err");const L=r.rows.filter(x=>!AS.repCls||x[1]===AS.repCls);download(buildWorkbook([{name:"BaoCao",head:r.head,rows:L,widths:[26,8,12,10,12,12,14,12,12,10,10,14,14,60]}],[["Hướng dẫn"],["Báo cáo thời lượng học, ôn tập, kết quả và độ tin cậy từng học sinh."]]),`Bao-cao-hoc-tap-${new Date().toISOString().slice(0,10)}.xlsx`)};
+
+/* --- 4. Thi online (danh sách + kết quả) --- */
+function tabExam(){G("nadm").innerHTML=`<div class="fb info">Bài thi online được tạo từ <b>📝 RA ĐỀ KIỂM TRA</b> (sau khi chọn câu, bấm <b>🌐 XUẤT BÀI THI ONLINE</b>). Học sinh phải đăng nhập bằng mã code; bài được chấm tại máy chủ. Mỗi lần học sinh rời màn hình được ghi lại; quá số lần cho phép thì bài tự đóng và ghi chú “vi phạm quy chế thi”.</div>
+ <div class="row"><button class="btn" onclick="NET.exLoad()">🔄 Tải danh sách bài thi</button></div><div id="ex_box"></div><div id="ex_res" style="margin-top:12px"></div>`;if(AS.exams)drawEx()}
+N.exLoad=async()=>{if(!need())return;try{const r=await N.post("exam_list");if(!r.ok)return toast(errTxt(r.error),"err");AS.exams=r;drawEx()}catch(e){toast("Không kết nối được máy chủ","err")}};
+function drawEx(){const r=AS.exams;G("ex_box").innerHTML=r.items.length?`<table class="t"><tr><th>Bài thi</th><th>Bắt đầu</th><th>Kết thúc</th><th class="n">Phút</th><th class="n">Rời màn hình</th><th></th></tr>${r.items.map(x=>`<tr><td><b>${esc(x.title)}</b></td><td>${ts(x.start)}</td><td>${ts(x.end)}</td><td class="n">${x.mins}</td><td class="n">≤ ${x.maxLeave}</td><td><button class="btn sm" onclick="NET.exRes('${esc(x.id)}')">Xem kết quả</button> <button class="btn sec sm" onclick="NET.exClose('${esc(x.id)}')">Đóng bài</button></td></tr>`).join("")}</table>`:`<div class="empty">Chưa có bài thi online nào đang mở.</div>`}
+N.exClose=async id=>{if(!confirm("Đóng bài thi này? Học sinh sẽ không thấy và không vào làm được nữa (kết quả đã nộp vẫn còn trong Sheet)."))return;const r=await N.post("exam_close",{id,open:false},true);if(r&&r.ok){toast("Đã đóng bài thi");N.exLoad()}};
+N.exRes=async id=>{try{const r=await N.post("exam_results",{id},true);if(!r.ok)return toast(errTxt(r.error),"err");AS.res=r.items;const L=r.items.slice().sort((a,b)=>String(a.cls).localeCompare(b.cls)||String(a.name).localeCompare(b.name));
+ G("ex_res").innerHTML=`<h3>Kết quả (${L.length} lượt)</h3><div style="overflow:auto;max-height:420px"><table class="t"><tr><th>Họ tên</th><th>Lớp</th><th>Mã</th><th class="n">Điểm</th><th class="n">Giây làm</th><th class="n">Rời màn hình</th><th>Ghi chú</th></tr>${L.map(x=>`<tr style="${/VI PHẠM/.test(x.note||"")?"background:#fee2e2":""}"><td>${esc(x.name)}</td><td>${esc(x.cls)}</td><td>${esc(x.code||"(tự nhập)")}</td><td class="n"><b>${x.submitted?esc(x.score):"—"}</b></td><td class="n">${esc(x.sec)}</td><td class="n">${esc(x.leave)}</td><td>${x.submitted?esc(x.note||""):"<i>Chưa nộp</i>"}</td></tr>`).join("")}</table></div><button class="btn blue sm" style="margin-top:6px" onclick="NET.exXlsx('${esc(id)}')">⬇ Xuất Excel</button>`}catch(e){toast("Không kết nối được máy chủ","err")}};
+N.exXlsx=id=>{const L=(AS.res||[]);download(buildWorkbook([{name:"KetQua",head:["Họ tên","Lớp","Mã","Điểm","Giây làm","Rời màn hình","Ghi chú"],rows:L.map(x=>[x.name,x.cls,x.code||"(tự nhập)",x.submitted?x.score:"",x.sec,x.leave,x.submitted?x.note:"Chưa nộp"]),widths:[26,8,12,8,10,12,60]}],[["Hướng dẫn"],["Kết quả bài thi online."]]),`Ket-qua-thi-${id}.xlsx`)};
+
+/* ---------- THI ONLINE: giáo viên xuất đề ---------- */
+const pad2=n=>String(n).padStart(2,"0");
+const dtl=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`};
+let pendingQs=null;
+N.exportExam=qs=>{if(!qs||!qs.length)return toast("Hãy chọn câu hỏi cho đề trước","err");if(!N.on())return toast("Cần kết nối Google Sheets trước (tab ☁ Kết nối).","err");if(!N.adminKey())return toast("Chưa nhập khóa quản trị ở tab ☁ Kết nối.","err");
+ pendingQs=qs;const mc=qs.filter(q=>q.type==="mc").length,tf=qs.length-mc,t0=Math.ceil(Date.now()/600000)*600000;
+ let title="";try{title=exTitle()+" – "+gName(EX.g)}catch(e){}let mins=45;try{mins=EX.time||45}catch(e){}
+ modal(`<h3>🌐 Xuất bài thi online</h3><p class="muted">${qs.length} câu (${mc} trắc nghiệm, ${tf} đúng/sai). Câu hỏi và đáp án được lưu trên Google Sheet; học sinh chỉ nhận câu hỏi, đáp án được chấm tại máy chủ.</p>
+ <div class="fg"><label>Tên bài thi</label><input type="text" id="xo_t" style="width:100%" value="${esc(title)}"></div>
+ <div class="row" style="gap:12px"><div class="fg"><label>Thời gian bắt đầu</label><input type="datetime-local" id="xo_s" value="${dtl(t0)}"></div><div class="fg"><label>Thời gian kết thúc (đóng bài)</label><input type="datetime-local" id="xo_e" value="${dtl(t0+86400000)}"></div><div class="fg"><label>Thời lượng làm bài (phút)</label><input type="number" id="xo_m" min="1" max="240" value="${mins}" style="width:90px"></div></div>
+ <div class="row" style="gap:12px"><div class="fg"><label>Số lần rời màn hình cho phép</label><input type="number" id="xo_l" min="0" max="10" value="3" style="width:90px"></div></div>
+ <div class="fg"><label><input type="checkbox" id="xo_sc" checked> Cho học sinh xem điểm ngay sau khi nộp</label><br><label><input type="checkbox" id="xo_nl" checked> Bắt buộc đăng nhập bằng mã code (khuyên dùng)</label></div>
+ <div class="fb hint">Quá số lần rời màn hình cho phép, bài thi tự đóng, vẫn chấm phần đã làm và ghi chú <b>“vi phạm quy chế thi”</b>. Học sinh vào lại sẽ tính tiếp thời gian còn lại, không được làm lại.</div>
+ <div class="row"><button class="btn" id="xo_b" onclick="NET.exportDo()">🚀 Xuất bài thi</button><button class="btn sec" onclick="closeModal()">Hủy</button></div><div id="xo_m2"></div>`)};
+N.exportDo=async()=>{const qs=pendingQs;if(!qs)return;const s=new Date(G("xo_s").value).getTime(),e=new Date(G("xo_e").value).getTime(),m=+G("xo_m").value||45,lv=Math.max(0,+G("xo_l").value||0);
+ if(!s||!e||e<=s)return toast("Thời gian bắt đầu/kết thúc chưa hợp lệ","err");if(e<Date.now())return toast("Thời gian kết thúc đã qua","err");
+ const id="x"+Date.now().toString(36),ex={id,title:G("xo_t").value.trim()||"Bài kiểm tra",start:s,end:e,mins:m,maxLeave:lv,showScore:G("xo_sc").checked,needLogin:G("xo_nl").checked,questions:qs.map(q=>q.type==="mc"?{type:"mc",question:q.question,options:q.options,answer:q.answer}:{type:"tf",question:q.question,items:q.items.map(i=>({text:i.text,answer:!!i.answer}))})};
+ const b=G("xo_b");b.disabled=true;b.textContent="Đang xuất…";
+ try{const r=await N.post("exam_put",{exam:ex},true);if(!r||!r.ok){G("xo_m2").innerHTML=`<div class="fb bad">${esc(errTxt(r&&r.error))}</div>`;b.disabled=false;b.textContent="🚀 Xuất bài thi";return}
+  const url=location.origin+location.pathname.replace(/[^\/]*$/,"");
+  modal(`<h3>✅ Đã xuất bài thi online</h3><p><b>${esc(ex.title)}</b><br>${ts(s)} → ${ts(e)} · ${m} phút · rời màn hình tối đa ${lv} lần</p><div class="fb info">Học sinh vào <b>${esc(url)}</b>, đăng nhập, bấm nút <b>🌐 Thi online</b> trên thanh menu. Xem kết quả và ghi chú vi phạm ở <b>☁ Kết nối → 🌐 Thi online</b>.</div><div class="row"><button class="btn" onclick="closeModal();go({name:'adm',adm:'net'});NET.tab('e')">Xem bài thi</button><button class="btn sec" onclick="closeModal()">Đóng</button></div>`)}
+ catch(err){G("xo_m2").innerHTML=`<div class="fb bad">Không kết nối được máy chủ.</div>`;b.disabled=false;b.textContent="🚀 Xuất bài thi"}};
+
+/* ---------- THI ONLINE: học sinh ---------- */
+let X=null;
+N.busy=()=>!!X&&!X.done;
+N.home=async()=>{const m=G("main"),s=stu();
+ m.innerHTML=`<div class="card"><h2>🌐 Thi online</h2><div id="xh"><div class="muted">Đang tải danh sách bài thi…</div></div></div>`;
+ if(!s||!s.name){G("xh").innerHTML=`<div class="fb hint">Con cần đăng nhập (bằng mã code) trước khi làm bài thi.</div><button class="btn" onclick="stuForm()">Đăng nhập</button>`;return}
+ try{const r=await N.post("exam_list");if(!r.ok){G("xh").innerHTML=`<div class="fb bad">${esc(errTxt(r.error))}</div>`;return}
+  const off=r.now-Date.now(),now=Date.now()+off;
+  G("xh").innerHTML=(s.code?`<div style="margin-bottom:8px">👤 <b>${esc(s.name)}</b> · ${esc(s.class)} · mã <b>${esc(s.code)}</b></div>`:`<div class="fb hint">Con đang vào bằng tên, lớp (chưa xác thực). Bài thi yêu cầu mã code sẽ không mở được.</div>`)+
+  (r.items.length?r.items.map(x=>{const st=now<x.start?"early":now>x.end?"closed":"open";return `<div class="qbox" style="margin-bottom:10px"><div class="qt"><b>${esc(x.title)}</b></div><div class="muted">Mở: ${ts(x.start)} → ${ts(x.end)} · Thời gian làm bài: <b>${x.mins} phút</b> · Cho phép rời màn hình tối đa <b>${x.maxLeave}</b> lần</div>
+   <div style="margin-top:8px">${st==="open"?`<button class="btn" onclick="NET.examGo('${esc(x.id)}')">▶ Vào thi</button>`:st==="early"?`<span class="pill">⏳ Chưa đến giờ</span>`:`<span class="pill">🔒 Đã đóng</span>`}</div></div>`}).join(""):`<div class="empty">Hiện chưa có bài thi online nào.</div>`)}
+ catch(e){G("xh").innerHTML=`<div class="fb bad">Không kết nối được máy chủ. Con kiểm tra mạng rồi thử lại nhé.</div>`}};
+N.examGo=id=>{window.__xid=id;modal(`<h3>📋 Quy chế làm bài</h3><ul style="line-height:1.7"><li>Bài thi có <b>giới hạn thời gian</b>; hết giờ hệ thống tự nộp.</li><li><b>Không rời khỏi màn hình bài thi</b> (chuyển tab, chuyển ứng dụng, mở cửa sổ khác để tra cứu). Mỗi lần rời được ghi lại.</li><li>Rời quá số lần cho phép, bài thi <b>tự đóng</b> và ghi chú <b>vi phạm quy chế thi</b>.</li><li>Nếu bị mất mạng hoặc tải lại trang, con vào lại để làm tiếp, thời gian vẫn trôi.</li><li>Mỗi học sinh chỉ làm <b>một lần</b>.</li></ul><div class="row"><button class="btn" onclick="NET.examBegin()">Tôi đã hiểu – Bắt đầu làm bài</button><button class="btn sec" onclick="closeModal()">Để sau</button></div>`)};
+N.examBegin=async()=>{const id=window.__xid;closeModal();
+ try{const r=await N.post("exam_start",{id});if(!r||!r.ok){toast(errTxt(r&&r.error)+(r&&r.start?" ("+ts(r.start)+")":""),"err");return}
+  const sv=LS.get("kh_xans_"+id,null);
+  X={id,title:r.title,qs:r.questions,off:r.now-Date.now(),end:r.endAt,max:r.maxLeave,viol:r.violations||0,am:[],at:[],done:false,away:false,began:r.began};
+  if(sv&&sv.began===r.began){X.am=sv.am||[];X.at=sv.at||[]}
+  window.NET_EXAM=true;N.endSeg();xRender();xListen()}
+ catch(e){toast("Không kết nối được máy chủ","err")}};
+const xNow=()=>Date.now()+X.off;
+function xRender(){const t=X,n=t.qs.length;let h=`<div id="clock">⏱ <span id="xclk">--:--</span><span>· Đã làm <b id="xdn">0</b>/${n}</span><span class="pill" id="xvl" title="Số lần rời màn hình">⚠ Rời màn hình: ${t.viol}/${t.max}</span><button class="btn sm warn" style="margin-left:auto" onclick="NET.xSubmit()">📩 Nộp bài</button></div><div style="margin:8px 0">${t.qs.map((_,k)=>`<span class="qd" id="xqd${k}" onclick="NET.xJump(${k})">${k+1}</span>`).join(" ")}</div><h3>${esc(t.title)}</h3><div style="user-select:none;-webkit-user-select:none">`;
+ let a=0,b=0;h+=t.qs.map((q,k)=>{if(q.type==="mc")return `<div class="qbox" id="xq${k}" style="margin-bottom:10px"><div class="qn">Câu ${k+1}</div><div class="qt">${esc(q.question)}</div>${q.options.map((o,i)=>`<button class="opt ${t.am[k]===i?"sel":""}" onclick="NET.xPick(${k},${i})"><b>${L[i]}</b><span>${esc(o)}</span></button>`).join("")}</div>`;
+  return `<div class="qbox" id="xq${k}" style="margin-bottom:10px"><div class="qn">Câu ${k+1} (đúng/sai)</div><div class="qt">${esc(q.question)}</div><table class="tf"><tr><th>Mệnh đề</th><th class="c">Đúng</th><th class="c">Sai</th></tr>${q.items.map((it,i)=>`<tr><td>${AB[i]}) ${esc(it.text)}</td><td class="c"><input type="radio" name="xt${k}_${i}" ${t.at[k]?.[i]===true?"checked":""} onchange="NET.xTf(${k},${i},true)"></td><td class="c"><input type="radio" name="xt${k}_${i}" ${t.at[k]?.[i]===false?"checked":""} onchange="NET.xTf(${k},${i},false)"></td></tr>`).join("")}</table></div>`}).join("");
+ h+=`</div><button class="btn" style="font-size:18px;padding:12px 26px" onclick="NET.xSubmit()">📩 Nộp bài</button>`;
+ G("main").innerHTML=`<div class="card">${h}</div>`;scrollTo(0,0);xMark();xTick()}
+const xAns=()=>({q:X.qs.map((q,k)=>q.type==="mc"?(X.am[k]==null?null:X.am[k]):q.items.map((_,i)=>X.at[k]?.[i]==null?null:X.at[k][i]))});
+function xSave(){LS.set("kh_xans_"+X.id,{began:X.began,am:X.am,at:X.at})}
+function xMark(){let n=0;X.qs.forEach((q,k)=>{const d=q.type==="mc"?X.am[k]!=null:q.items.every((_,i)=>X.at[k]?.[i]!=null);G("xqd"+k)?.classList.toggle("done",d);n+=d});if(G("xdn"))G("xdn").textContent=n}
+N.xJump=k=>G("xq"+k)?.scrollIntoView({behavior:"smooth",block:"center"});
+N.xPick=(k,i)=>{X.am[k]=i;document.querySelectorAll(`#xq${k} .opt`).forEach((b,j)=>b.classList.toggle("sel",j===i));xMark();xSave()};
+N.xTf=(k,i,v)=>{(X.at[k]=X.at[k]||[])[i]=v;xMark();xSave()};
+function xTick(){if(!X||X.done)return;const left=X.end-xNow(),c=G("xclk");if(c){const s=Math.max(0,Math.ceil(left/1000));c.textContent=pad2(Math.floor(s/60))+":"+pad2(s%60);c.style.color=left<60000?"#dc2626":""}if(left<=0)N.xSubmit("time")}
+/* theo dõi rời màn hình */
+let xTimer=0,xBlurT=0;
+function xLeave(){if(!X||X.done||X.away)return;X.away=true;X.viol++;const v=G("xvl");if(v)v.textContent=`⚠ Rời màn hình: ${X.viol}/${X.max}`;
+ N.post("exam_violation",{id:X.id,n:X.viol},false,true).catch(()=>{});
+ if(X.viol>X.max)N.xSubmit("violation")}
+function xBack(){if(!X||X.done||!X.away)return;X.away=false;if(X.viol>X.max)return;
+ modal(`<h3>⚠ Cảnh báo rời màn hình</h3><p>Con vừa rời khỏi màn hình bài thi. Đây là lần <b>${X.viol}/${X.max}</b>.</p><p>${X.viol>=X.max?"<b>Nếu con rời màn hình thêm một lần nữa, bài thi sẽ tự đóng</b> và bị ghi chú vi phạm quy chế thi.":`Còn được phép <b>${X.max-X.viol}</b> lần nữa.`}</p><button class="btn" onclick="closeModal()">Tôi đã hiểu, tiếp tục làm bài</button>`)}
+function xListen(){const vis=()=>document.hidden?xLeave():xBack(),blur=()=>{clearTimeout(xBlurT);xBlurT=setTimeout(()=>{if(!document.hasFocus())xLeave()},350)},foc=()=>{clearTimeout(xBlurT);if(!document.hidden)xBack()},
+ stop=e=>{if(X&&!X.done)e.preventDefault()},bu=e=>{if(X&&!X.done){e.preventDefault();e.returnValue=""}};
+ X.h={vis,blur,foc,stop,bu};document.addEventListener("visibilitychange",vis);addEventListener("blur",blur);addEventListener("focus",foc);["copy","cut","paste","contextmenu"].forEach(ev=>document.addEventListener(ev,stop));addEventListener("beforeunload",bu);
+ xTimer=setInterval(xTick,1000)}
+function xUnlisten(){if(!X||!X.h)return;const h=X.h;document.removeEventListener("visibilitychange",h.vis);removeEventListener("blur",h.blur);removeEventListener("focus",h.foc);["copy","cut","paste","contextmenu"].forEach(ev=>document.removeEventListener(ev,h.stop));removeEventListener("beforeunload",h.bu);clearInterval(xTimer);clearTimeout(xBlurT)}
+N.xSubmit=async reason=>{if(!X||X.done||X.sending)return;
+ if(!reason){const un=X.qs.filter((q,k)=>q.type==="mc"?X.am[k]==null:!q.items.every((_,i)=>X.at[k]?.[i]!=null)).length;if(un&&!confirm(`Con còn ${un} câu chưa làm xong. Vẫn nộp bài?`))return}
+ X.sending=true;closeModal();
+ try{const r=await N.post("exam_submit",{id:X.id,answers:xAns(),violations:X.viol,reason:reason||""},false,true);
+  if(!r||!r.ok){X.sending=false;if(r&&r.error==="done"){xFinish({note:"",showScore:false,done:true});return}toast(errTxt(r&&r.error),"err");xRetry();return}
+  xFinish(r,reason)}
+ catch(e){X.sending=false;xRetry()}};
+function xRetry(){modal(`<h3>⚠ Chưa nộp được bài</h3><p>Không kết nối được máy chủ. Bài làm của con vẫn được giữ. Hãy kiểm tra mạng rồi bấm nộp lại.</p><div class="row"><button class="btn" onclick="closeModal();NET.xSubmit(X_reason())">Nộp lại</button></div>`)}
+window.X_reason=()=>X&&X.viol>X.max?"violation":"";
+function xFinish(r,reason){X.done=true;xUnlisten();LS.del("kh_xans_"+X.id);window.NET_EXAM=false;closeModal();
+ const vio=X.viol>X.max;
+ G("main").innerHTML=`<div class="card" style="text-align:center"><div style="font-size:54px">${vio?"🚫":"📩"}</div><h2>${vio?"Bài thi đã bị đóng":"Đã nộp bài"}</h2>${r.showScore&&r.score!=null?`<div class="score">${esc(r.score)}<span style="font-size:22px">/10</span></div><p>Trắc nghiệm: <b>${esc(r.mcOk)}/${esc(r.mcN)}</b> câu đúng</p>`:`<p>Bài làm của con đã được ghi nhận. Thầy/cô sẽ công bố kết quả sau.</p>`}
+ ${vio?`<div class="fb bad" style="text-align:left">Con đã rời màn hình ${X.viol} lần (quá số lần cho phép ${X.max}). Bài thi được tự động đóng; kết quả vẫn được tính đến lúc đóng bài và có ghi chú <b>vi phạm quy chế thi</b>.</div>`:reason==="time"?`<div class="fb hint">Hết giờ, hệ thống đã tự nộp bài.</div>`:""}
+ <button class="btn" onclick="go({name:'online'})">Về danh sách bài thi</button></div>`;scrollTo(0,0)}
+/* ---------- kết thúc module ---------- */
+})();
