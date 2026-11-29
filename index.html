@@ -230,6 +230,10 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 @keyframes glowh{0%,100%{box-shadow:0 0 0 0 #f59e0b00}50%{box-shadow:0 0 0 6px #f59e0b99}}
 @media(prefers-reduced-motion:reduce){.hand,.hint-t{animation:none}}
 
+.hint-g{position:relative;animation:glowh 1.3s ease-in-out infinite}
+.hand.tile{right:14px;top:auto;bottom:4px;font-size:44px;animation:ptt .85s ease-in-out infinite,blk 1.7s ease-in-out infinite}
+@keyframes ptt{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+
 </style>
 </head>
 <body>
@@ -425,7 +429,7 @@ function render(){
  else if(V.name==="online"&&window.NET)NET.home();
  else if(V.name==="grade"||V.name==="lesson")gradeRender();
  else m.innerHTML=homeHTML();
- fitBanner();applyView()}
+ fitBanner();applyView();if(V.name==="home"||!["grade","lesson","adm","online"].includes(V.name))handHint()}
 $("adminBtn").onclick=()=>askAdmin();
 
 function homeHTML(){
@@ -433,9 +437,9 @@ function homeHTML(){
  const who=student?`<div style="margin-bottom:8px">👤 <b>${esc(student.name)}</b> · lớp ${esc(student.class)} <a href="#" onclick="event.preventDefault();stuForm()" style="margin-left:6px">Đổi</a> · <a href="#" onclick="event.preventDefault();myStats()">📈 Tiến độ của con</a>${window.NET?NET.badge():""}</div>`:`<div style="margin-bottom:8px"><a href="#" onclick="event.preventDefault();stuForm()">👤 Nhập họ tên, lớp để lưu kết quả học tập</a></div>`;
  return `<div class="hero">${fl}<div style="position:relative"><h2>Chào con! Hôm nay con muốn học gì? 🌟</h2>${who}<p style="margin:0 0 14px">Chọn lớp, rồi chọn chương và bài ở menu bên trái. Mỗi bài có: <b>Sơ đồ tư duy</b>, <b>Ôn tập - củng cố</b> và <b>Kiểm tra</b> (một số bài có thêm mục như <b>Thí nghiệm ảo</b>).</p>
  <div class="gcards">${GR.map(([g,n,ic,col])=>{let ls=lessonsOf(g),nq=ls.reduce((a,l)=>a+qCount(l.id),0);return `<button class="gc" style="background:${col}" onclick="go({name:'grade',g:'${g}',lesson:null})"><span>${ic}</span>${n}<small>${ls.length?`${ls.length} bài · ${nq} câu hỏi`:"Sắp có nội dung"}</small></button>`}).join("")}</div></div></div>
- ${lastBtn()}<div class="card"><h2>Con sẽ học như thế nào?</h2><p class="muted" style="margin:0 0 10px">Bấm vào một mục để chọn lớp và vào học ngay.</p><div class="gcards" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))">${homeSecs().map(([k,n,ic],i)=>`<button type="button" onclick="pickSec('${k}')" style="border:0;cursor:pointer;font:inherit;color:inherit;border-radius:14px;padding:14px;background:${["#dcfce7","#fef9c3","#e0f2fe","#fce7f3","#ede9fe"][i]};font-weight:800;text-align:center"><div style="font-size:30px">${ic}</div>${n}</button>`).join("")}</div></div>`}
+ ${lastBtn()}<div class="card"><h2>Con sẽ học như thế nào?</h2><p class="muted" style="margin:0 0 10px">Bấm vào một mục để chọn lớp và vào học ngay.</p><div class="gcards" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))">${homeSecs().map(([k,n,ic],i)=>`<button type="button" class="sc" onclick="pickSec('${k}')" style="border:0;cursor:pointer;font:inherit;color:inherit;border-radius:14px;padding:14px;background:${["#dcfce7","#fef9c3","#e0f2fe","#fce7f3","#ede9fe"][i]};font-weight:800;text-align:center"><div style="font-size:30px">${ic}</div>${n}</button>`).join("")}</div></div>`}
 const homeSecs=()=>[SECS[0],...(window.ESL?[["esl","SCIENCE ESL – LEARN & PLAY","🔤"]]:[]),SECS[1],SECS[2]];
-function pickSec(k){const n=homeSecs().find(x=>x[0]===k)[1];modal(`<h3>${n}</h3><p>Con học lớp nào?</p><div class="row">${GR.map(([g,nm])=>`<button class="btn" onclick="closeModal();V.sec='${k}';go({name:'grade',g:'${g}',lesson:null});toast('Chọn một bài ở menu bên trái, con sẽ vào thẳng mục ${n.replace(/'/g,"")}')">${nm}</button>`).join("")}</div><div class="row" style="margin-top:12px"><button class="btn sec" onclick="closeModal()">Đóng</button></div>`)}
+function pickSec(k){const n=homeSecs().find(x=>x[0]===k)[1];handClear();modal(`<h3>${n}</h3><p>Con học lớp nào?</p><div class="row">${GR.map(([g,nm])=>`<button class="btn" onclick="closeModal();V.sec='${k}';go({name:'grade',g:'${g}',lesson:null});toast('Chọn một bài ở menu bên trái, con sẽ vào thẳng mục ${n.replace(/'/g,"")}')">${nm}</button>`).join("")}</div><div class="row" style="margin-top:12px"><button class="btn sec" onclick="closeModal()">Đóng</button></div>`);handModal()}
 function lastBtn(){const l=store.get("kh_last",null);if(!l||!findLesson(l.lesson))return"";const x=findLesson(l.lesson);return `<div class="card" style="background:#f0fdf4"><b>▶ Con đang học dở:</b> Bài ${x.no}. ${esc(x.name)} <button class="btn sm" style="margin-left:8px" onclick="V.sec='${l.sec||"map"}';go({name:'grade',g:'${x.g}'});pickLesson('${x.id}')">Tiếp tục học</button></div>`}
 
 /* --- bộ đọc/ghi tệp nén, Excel, Word --- */
@@ -529,17 +533,22 @@ function lvPill(q){return `<span class="pill l${q.level||1}">${LV[q.level||1]}</
 function menuHTML(g){const chs=chaptersOf(g);
  if(!chs.length)return `<div class="empty">Mục lục ${gName(g)} đang được cập nhật.${isTeacher()?`<br><button class="btn sm" style="margin-top:8px" onclick="admGrade='${g}';go({name:'adm',adm:'toc'})">📚 Nhập mục lục</button>`:""}</div>`;
  return chs.map(c=>{const open=openCh[c.id]??(V.lesson&&c.lessons.some(l=>l.id===V.lesson));
-  return `<button class="chh ${open?"open":""}" onclick="handOff(true);openCh['${c.id}']=!${!!open};gradeRender()"><span class="ar">▸</span>${esc(c.name)}</button><div class="chl ${open?"open":""}">${c.lessons.map(l=>`<button class="li ${V.lesson===l.id?"on":""}" onclick="pickLesson('${l.id}')"><span class="no">${l.no}</span><span>${esc(l.name)}</span><i>${qCount(l.id)?qCount(l.id)+" câu":""}</i></button>`).join("")||`<div class="muted" style="padding:4px 8px;font-size:13px">Chưa có bài</div>`}</div>`}).join("")}
+  return `<button class="chh ${open?"open":""}" onclick="openCh['${c.id}']=!${!!open};gradeRender()"><span class="ar">▸</span>${esc(c.name)}</button><div class="chl ${open?"open":""}">${c.lessons.map(l=>`<button class="li ${V.lesson===l.id?"on":""}" onclick="pickLesson('${l.id}')"><span class="no">${l.no}</span><span>${esc(l.name)}</span><i>${qCount(l.id)?qCount(l.id)+" câu":""}</i></button>`).join("")||`<div class="muted" style="padding:4px 8px;font-size:13px">Chưa có bài</div>`}</div>`}).join("")}
 let sideShow=false;
 function pickLesson(id){if(!leaveTest())return;handOff(true);V.name="lesson";V.lesson=id;V.sec=V.sec||"map";store.set("kh_last",{lesson:id,sec:V.sec});sideShow=false;gradeRender();keepView()}
 function gradeRender(){const _sy=scrollY,_ss=$("side")?.scrollTop||0,_sb=document.querySelector("#side .body")?.scrollTop||0;const g=V.g,l=V.lesson&&findLesson(V.lesson);if(V.lesson&&(!l||l.g!==g)){V.lesson=null;V.name="grade"}
  const ls=lessonsOf(g);
- $("main").innerHTML=`<div class="lay"><aside id="side" class="card ${sideShow?"show":""}"><button id="sidebtn" class="btn sec" onclick="handOff(true);sideShow=!sideShow;gradeRender()">📚 ${V.lesson?"Đổi bài khác":"Chọn chương, bài"} ▾</button><div class="body"><div class="side-h">${GR.find(x=>x[0]===g)[2]} ${gName(g)} · Chương &amp; bài</div>${menuHTML(g)}</div></aside><section id="content">${V.lesson?lessonHTML(findLesson(V.lesson)):gradeWelcome(g,ls)}</section></div>`;
+ $("main").innerHTML=`<div class="lay"><aside id="side" class="card ${sideShow?"show":""}"><button id="sidebtn" class="btn sec" onclick="sideShow=!sideShow;gradeRender()">📚 ${V.lesson?"Đổi bài khác":"Chọn chương, bài"} ▾</button><div class="body"><div class="side-h">${GR.find(x=>x[0]===g)[2]} ${gName(g)} · Chương &amp; bài</div>${menuHTML(g)}</div></aside><section id="content">${V.lesson?lessonHTML(findLesson(V.lesson)):gradeWelcome(g,ls)}</section></div>`;
  if(V.lesson)secRender();fitBanner();{const a=$("side"),b=document.querySelector("#side .body");if(a)a.scrollTop=_ss;if(b)b.scrollTop=_sb;scrollTo(0,_sy)}handHint()}
 function handOff(on){try{if(on===undefined)return sessionStorage.getItem("kh_hand")==="1";if(on)sessionStorage.setItem("kh_hand","1");else sessionStorage.removeItem("kh_hand")}catch(e){return false}}
-function handHint(){document.querySelectorAll(".hand").forEach(x=>x.remove());document.querySelectorAll(".hint-t").forEach(x=>x.classList.remove("hint-t"));if(V.lesson||V.name==="adm"||handOff())return;let t=null,up=false;const mob=matchMedia("(max-width:760px)").matches;
- if(mob&&!sideShow){t=$("sidebtn");up=true}else{t=document.querySelector("#side .chl.open .li")||document.querySelector("#side .chh")}
- if(!t)return;t.classList.add("hint-t");if(up)t.classList.add("up");const h=document.createElement("span");h.className="hand"+(up?" up":"");h.textContent=up?"👆":"👈";h.setAttribute("aria-hidden","true");t.append(h)}
+function handAdd(t,mode){if(!t)return;t.classList.add(mode==="tile"?"hint-g":"hint-t");if(mode==="up")t.classList.add("up");const h=document.createElement("span");h.className="hand"+(mode==="up"?" up":mode==="tile"?" tile":"");h.textContent=mode==="left"?"👈":"👆";h.setAttribute("aria-hidden","true");t.append(h)}
+function handClear(){document.querySelectorAll(".hand").forEach(x=>x.remove());document.querySelectorAll(".hint-t,.hint-g").forEach(x=>x.classList.remove("hint-t","hint-g","up"))}
+/* Bàn tay nhắc chọn: từ trang chủ (lớp / kiểu học) → chọn lớp → chương → bài. Tắt sau khi học sinh chọn xong bài đầu tiên của phiên. */
+function handHint(){handClear();if(V.lesson||V.name==="adm"||V.name==="online"||handOff())return;
+ if(V.name==="home"){handAdd(document.querySelector(".hero .gc"),"tile");handAdd(document.querySelector(".sc"),"tile");return}
+ if(matchMedia("(max-width:760px)").matches&&!sideShow){handAdd($("sidebtn"),"up");return}
+ handAdd(document.querySelector("#side .chl.open .li")||document.querySelector("#side .chh"),"left")}
+function handModal(){if(handOff())return;handAdd(document.querySelector("#modal .row .btn"),"up")}
 function keepView(){const c=$("content");if(!c)return;const r=c.getBoundingClientRect().top;if(r<0||r>innerHeight*.6)scrollTo({top:Math.max(0,scrollY+r-70)})}
 function lessonNav(l,pos){const ls=lessonsOf(l.g),i=ls.findIndex(x=>x.id===l.id),p=ls[i-1],n=ls[i+1];return `<div class="lnav ${pos}"><button class="btn sec" ${p?`onclick="navLesson(-1)" title="${esc(p.name)}"`:"disabled"}>◀ BÀI TRƯỚC ĐÓ</button><span class="muted">Bài ${i+1}/${ls.length}</span><button class="btn" ${n?`onclick="navLesson(1)" title="${esc(n.name)}"`:"disabled"}>BÀI TIẾP THEO ▶</button></div>`}
 function navLesson(d){handOff(true);const l=findLesson(V.lesson);if(!l)return;const ls=lessonsOf(l.g),n=ls[ls.findIndex(x=>x.id===l.id)+d];if(!n)return;if(!leaveTest())return;V.lesson=n.id;store.set("kh_last",{lesson:n.id,sec:V.sec});sideShow=false;const c=n.ch;openCh[c.id]=true;gradeRender();const on=document.querySelector("#side .li.on"),sd=$("side");if(on&&sd&&getComputedStyle(sd).overflowY==="auto"){sd.scrollTop=on.offsetTop-sd.clientHeight/2}keepView()}
