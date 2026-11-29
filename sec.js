@@ -17,7 +17,7 @@ const who=()=>typeof student!=="undefined"?student:null;
 /* ---------- đăng ký mục vào bài ---------- */
 SEC.mid=l=>{const n=(D.cfg.apply&&D.cfg.apply[l.id]||[]).length;return(isTeacher()||n)?[["apply","VẬN DỤNG","✍️"]]:[]};
 SEC.end=l=>(netOn()||isTeacher())?[["disc","TRAO ĐỔI – THẢO LUẬN","💬"]]:[];
-SEC.render=(l,sec,el)=>{if(sec==="disc"){disc(l,el);return true}if(sec==="apply"){apply(l,el);return true}return false};
+SEC.render=(l,sec,el)=>{if(sec==="guide"){guideView(l,el);return true}if(sec==="disc"){disc(l,el);return true}if(sec==="apply"){apply(l,el);return true}return false};
 SEC.isZoom=name=>nd(name)==="hoc bang hinh anh";
 
 /* ================= TRAO ĐỔI – THẢO LUẬN ================= */
@@ -136,4 +136,131 @@ function zInit(box){box.dataset.ready="1";const m=zFind(box.dataset.id);if(!m)re
  img.onload=()=>{size();s=s0;ox=oy=0;draw()};img.src=m.data;
  new ResizeObserver(()=>{if(img.complete&&iw()){const rel=zr();size();s=Math.max(s0,rel*s0);draw()}}).observe(box);
  document.addEventListener("fullscreenchange",()=>setTimeout(()=>{if(img.complete&&iw()){size();s=Math.max(s0,s);draw()}},100))}
+
+/* ================= HƯỚNG DẪN TỰ HỌC (mục đầu tiên của bài) =================
+   Dữ liệu: D.cfg.guide[lessonId] = { obj:[mục tiêu], show:bool (HS xem đáp án), items:[{id,p,t,q,o,a,ref}] }
+   p: 0 Khởi động · 1 Khám phá · 2 Hiểu và giải thích · 3 Vận dụng
+   t: mc (trắc nghiệm) · yn (đúng/sai) · fill (điền ngắn) · ess (tự luận)             */
+const GP=[["KHỞI ĐỘNG","Nhớ lại những điều con đã biết","#16a34a","E2F5E7"],["KHÁM PHÁ","Quan sát hình, làm thí nghiệm ảo, tìm thông tin trên web","#0284c7","DDF0FB"],["HIỂU VÀ GIẢI THÍCH","Trả lời vì sao, so sánh, nêu ý nghĩa","#7c3aed","EAE3FB"],["VẬN DỤNG","Dùng kiến thức giải quyết tình huống thực tế","#d97706","FDEBCB"]];
+const GT={mc:"Trắc nghiệm (A, B, C, D)",yn:"Đúng / Sai",fill:"Điền ngắn",ess:"Tự luận"};
+const gdGet=lid=>(D.cfg.guide&&D.cfg.guide[lid])||null;
+function gdSet(lid,g){D.cfg.guide=D.cfg.guide||{};D.cfg.guide[lid]=g;saveD()}
+const gdHas=l=>{const g=gdGet(l.id);return!!(g&&((g.obj||[]).length||(g.items||[]).length))};
+SEC.first=l=>(isTeacher()||gdHas(l))?[["guide","HƯỚNG DẪN TỰ HỌC","🧭"]]:[];
+SEC.hasGuide=gdHas;
+const gdId=()=>"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const gdDraftKey=id=>"kh_gd_"+id;
+const gdAns=id=>{try{return JSON.parse(localStorage.getItem(gdDraftKey(id))||"{}")}catch(e){return{}}};
+const gdAnsSet=(id,o)=>{try{localStorage.setItem(gdDraftKey(id),JSON.stringify(o))}catch(e){}};
+const AL="ABCD";
+const gdRev={};
+function gdAnswerText(it){if(it.t==="mc"){const i=+it.a;return isNaN(i)||!it.o?"":AL[i]+". "+(it.o[i]||"")}return String(it.a||"")}
+
+function guideView(l,el){const g=gdGet(l.id)||{obj:[],items:[]},T=isTeacher(),ans=gdAns(l.id),showA=T||g.show;
+ let h="";
+ if(T)h+=`<div class="tool"><b style="width:100%">🛠 Giáo viên: HƯỚNG DẪN TỰ HỌC – Bài ${l.no}</b><button class="btn sm" onclick="SEC.gdObj()">🎯 Sửa mục tiêu</button><button class="btn sm blue" onclick="SEC.gdItem('')">➕ Thêm câu vào phiếu</button><button class="btn sm warn" onclick="SEC.gdAuto(false)">🧩 Soạn nháp từ ngân hàng câu hỏi</button><button class="btn sm sec" onclick="SEC.gdAuto(true)">🧩 Soạn nháp cho cả khối (bài chưa có phiếu)</button><button class="btn sm sec" onclick="SEC.gdExportChap()">📄 Xuất cả chương (.docx)</button><label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px"><input type="checkbox" ${g.show?"checked":""} onchange="SEC.gdShow(this.checked)"> Cho học sinh xem đáp án gợi ý</label><span class="muted" style="font-size:13px;width:100%">Phiếu gồm 4 phần: Khởi động → Khám phá → Hiểu và giải thích → Vận dụng (khoảng 10–12 câu, 15–20 phút). Mỗi câu có thể ghi “xem ở đâu trên web” để học sinh kết hợp phiếu giấy với web.</span></div>`;
+ const hasAny=(g.obj||[]).length||(g.items||[]).length;
+ if(!hasAny){el.innerHTML=h+`<div class="empty">${T?"Bài này chưa có phiếu. Bấm “Soạn nháp từ ngân hàng câu hỏi” để có bản đầu tiên rồi chỉnh sửa, hoặc tự thêm câu.":"Phiếu hướng dẫn tự học của bài này đang được cập nhật."}</div>`;return}
+ h+=`<div class="card" style="background:#f0fdf4;border:2px solid #86efac;margin:10px 0"><h3 style="margin:0 0 6px">🎯 Mục tiêu bài học</h3>${(g.obj||[]).length?`<ul style="margin:0;padding-left:22px;line-height:1.7">${g.obj.map(x=>`<li>${E(x)}</li>`).join("")}</ul>`:`<span class="muted">Chưa có mục tiêu.</span>`}</div>`;
+ h+=`<div class="row" style="margin:8px 0"><button class="btn" onclick="SEC.gdDocx('${l.id}',false)">📄 Tải phiếu để in (.docx)</button>${T?`<button class="btn sec" onclick="SEC.gdDocx('${l.id}',true)">📄 Bản có đáp án (.docx)</button>`:""}<button class="btn sec sm" onclick="SEC.gdClear('${l.id}')">🗑 Làm lại phiếu</button><span class="muted" style="font-size:13px">Con có thể in phiếu ra giấy, vừa làm vừa tra cứu trên web, hoặc trả lời ngay tại đây.</span></div>`;
+ let n=0;
+ GP.forEach((p,pi)=>{const its=(g.items||[]).filter(x=>x.p===pi);if(!its.length)return;
+  h+=`<div style="margin:14px 0 6px;padding:8px 12px;border-radius:10px;background:#${p[3]};border-left:6px solid ${p[2]}"><b style="color:${p[2]}">PHẦN ${pi+1}. ${p[0]}</b> <span class="muted" style="font-size:13px">– ${p[1]}</span></div>`;
+  its.forEach(it=>{n++;h+=gdItemHTML(l,g,it,n,ans,showA,T)})});
+ el.innerHTML=h}
+function gdItemHTML(l,g,it,n,ans,showA,T){const v=ans[it.id],id=it.id;let body="";
+ const q=E(it.q).replace(/_{3,}/g,'<span style="display:inline-block;min-width:80px;border-bottom:2px dotted #64748b">&nbsp;</span>').replace(/\n/g,"<br>");
+ if(it.t==="mc")body=`<div style="display:grid;gap:4px;margin-top:6px">${(it.o||[]).map((o,i)=>o?`<label style="cursor:pointer"><input type="radio" name="gd_${id}" ${v===i?"checked":""} onchange="SEC.gdSave('${l.id}','${id}',${i})"> <b>${AL[i]}.</b> ${E(o)}</label>`:"").join("")}</div>`;
+ else if(it.t==="yn")body=`<div class="row" style="margin-top:6px">${["Đúng","Sai"].map(o=>`<label style="cursor:pointer;margin-right:16px"><input type="radio" name="gd_${id}" ${v===o?"checked":""} onchange="SEC.gdSave('${l.id}','${id}','${o}')"> ${o}</label>`).join("")}</div>`;
+ else if(it.t==="fill")body=`<input type="text" style="width:100%;margin-top:6px" placeholder="Con điền câu trả lời…" value="${E(v||"")}" oninput="SEC.gdSave('${l.id}','${id}',this.value)">`;
+ else body=`<textarea rows="3" style="width:100%;margin-top:6px" placeholder="Con viết câu trả lời…" oninput="SEC.gdSave('${l.id}','${id}',this.value)">${E(v||"")}</textarea>`;
+ const at=gdAnswerText(it),ok=showA&&at?`<div class="fb info" style="margin-top:6px"><b>Đáp án gợi ý:</b> ${br(at)}</div>`:"";
+ const ctl=T?`<span style="float:right;white-space:nowrap"><a href="#" onclick="event.preventDefault();SEC.gdMove('${it.id}',-1)" title="Lên">▲</a> <a href="#" onclick="event.preventDefault();SEC.gdMove('${it.id}',1)" title="Xuống">▼</a> <a href="#" style="margin-left:8px" onclick="event.preventDefault();SEC.gdItem('${it.id}')">✏ Sửa</a> <a href="#" style="margin-left:8px;color:#b91c1c" onclick="event.preventDefault();SEC.gdDel('${it.id}')">🗑 Xóa</a></span>`:"";
+ return `<div class="qbox" style="margin-bottom:10px">${ctl}<div class="muted" style="font-size:12px">Câu ${n} · ${GT[it.t]}</div><div class="qt">${q}</div>${it.ref?`<div style="margin-top:4px;color:#0369a1;font-size:14px">👉 <b>Xem:</b> ${E(it.ref)}</div>`:""}${body}${ok}</div>`}
+SEC.gdSave=(lid,id,v)=>{const a=gdAns(lid);a[id]=v;gdAnsSet(lid,a)};
+SEC.gdClear=lid=>{if(!confirm("Xóa các câu trả lời con đã nhập trên phiếu này?"))return;try{localStorage.removeItem(gdDraftKey(lid))}catch(e){}gradeRender()};
+SEC.gdShow=on=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};g.show=!!on;gdSet(l.id,g);gradeRender()};
+SEC.gdObj=()=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};
+ modal(`<h3>🎯 Mục tiêu bài học – Bài ${l.no}</h3><p class="muted">Mỗi dòng một mục tiêu, nên bắt đầu bằng động từ: Nêu được…, Trình bày được…, Giải thích được…, Vận dụng được…</p><textarea id="gd_obj" rows="7" style="width:100%">${E((g.obj||[]).join("\n"))}</textarea><div class="row" style="margin-top:8px"><button class="btn" onclick="SEC.gdObjDo()">💾 Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
+SEC.gdObjDo=()=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};g.obj=$("gd_obj").value.split("\n").map(x=>x.trim()).filter(Boolean);gdSet(l.id,g);closeModal();gradeRender();toast("✅ Đã lưu mục tiêu")};
+SEC.gdDel=id=>{if(!confirm("Xóa câu này khỏi phiếu?"))return;const l=findLesson(V.lesson),g=gdGet(l.id);g.items=g.items.filter(x=>x.id!==id);gdSet(l.id,g);gradeRender()};
+SEC.gdMove=(id,d)=>{const l=findLesson(V.lesson),g=gdGet(l.id),a=g.items,i=a.findIndex(x=>x.id===id);if(i<0)return;let j=i+d;while(j>=0&&j<a.length&&a[j].p!==a[i].p)j+=d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];gdSet(l.id,g);gradeRender()};
+let GE=null;
+SEC.gdItem=id=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};GE=id?JSON.parse(JSON.stringify(g.items.find(x=>x.id===id))):{id:"",p:1,t:"mc",q:"",o:["","","",""],a:0,ref:""};
+ modal(`<h3>${id?"✏ Sửa câu":"➕ Thêm câu"} – phiếu Bài ${l.no}</h3>
+ <div class="row"><div class="fg"><label>Thuộc phần</label><select id="gd_p">${GP.map((p,i)=>`<option value="${i}" ${GE.p===i?"selected":""}>${i+1}. ${p[0]}</option>`).join("")}</select></div><div class="fg"><label>Dạng câu</label><select id="gd_t" onchange="SEC.gdType()">${Object.entries(GT).map(([k,v])=>`<option value="${k}" ${GE.t===k?"selected":""}>${v}</option>`).join("")}</select></div></div>
+ <div class="fg"><label>Câu hỏi (với dạng điền: dùng ___ cho chỗ trống)</label><textarea id="gd_q" rows="3" style="width:100%">${E(GE.q)}</textarea></div>
+ <div id="gd_ex"></div>
+ <div class="fg"><label>👉 Xem ở đâu trên web? (không bắt buộc)</label><input type="text" id="gd_ref" style="width:100%" value="${E(GE.ref||"")}" placeholder="Ví dụ: mục HỌC BẰNG HÌNH ẢNH · Thí nghiệm ảo “Quan sát tế bào”"></div>
+ <div class="row"><button class="btn" onclick="SEC.gdItemDo()">💾 Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`,true);SEC.gdType()};
+SEC.gdType=()=>{const t=$("gd_t").value,box=$("gd_ex"),prev=GE;GE.t=t;
+ if(t==="mc"){const o=(prev.o&&prev.o.length?prev.o:["","","",""]);box.innerHTML=`<div class="fg"><label>4 đáp án – chọn ● đáp án đúng</label>${[0,1,2,3].map(i=>`<div class="row" style="margin-bottom:4px"><input type="radio" name="gd_ok" value="${i}" ${+prev.a===i?"checked":""}> <b>${AL[i]}.</b> <input type="text" id="gd_o${i}" style="flex:1" value="${E(o[i]||"")}"></div>`).join("")}</div>`}
+ else if(t==="yn")box.innerHTML=`<div class="fg"><label>Đáp án đúng</label><select id="gd_a">${["Đúng","Sai"].map(x=>`<option ${prev.a===x?"selected":""}>${x}</option>`).join("")}</select></div>`;
+ else box.innerHTML=`<div class="fg"><label>${t==="fill"?"Đáp án":"Gợi ý đáp án"} (học sinh chỉ xem khi bạn bật “Cho học sinh xem đáp án”)</label><textarea id="gd_a" rows="2" style="width:100%">${E(typeof prev.a==="string"?prev.a:"")}</textarea></div>`};
+SEC.gdItemDo=()=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]},t=$("gd_t").value,q=$("gd_q").value.trim();if(!q)return toast("Hãy nhập câu hỏi","err");
+ const it={id:GE.id||gdId(),p:+$("gd_p").value,t,q,ref:$("gd_ref").value.trim()};
+ if(t==="mc"){it.o=[0,1,2,3].map(i=>$("gd_o"+i).value.trim());if(it.o.filter(Boolean).length<2)return toast("Cần ít nhất 2 đáp án","err");const r=document.querySelector("input[name=gd_ok]:checked");it.a=r?+r.value:0}
+ else it.a=$("gd_a").value.trim();
+ g.items=g.items||[];const i=g.items.findIndex(x=>x.id===it.id);if(i>=0){if(g.items[i].p===it.p)g.items[i]=it;else{g.items.splice(i,1);g.items.push(it)}}else g.items.push(it);
+ g.items.sort((a,b)=>a.p-b.p);gdSet(l.id,g);closeModal();gradeRender();toast("✅ Đã lưu câu")};
+
+/* ---------- soạn nháp tự động từ ngân hàng câu hỏi ---------- */
+function gdDraft(l){const qs=D.questions.filter(q=>q.lesson===l.id),it=[],mk=(p,t,q,o,a,ref)=>it.push({id:gdId(),p,t,q,o,a,ref:ref||""});
+ const mcs=qs.filter(q=>q.type==="mc"),tfs=qs.filter(q=>q.type==="tf"),by=lv=>mcs.filter(q=>(q.level||1)===lv);
+ const used=new Set(),take=(arr,n)=>arr.filter(q=>!used.has(q.id)).slice(0,n).map(q=>(used.add(q.id),q));
+ const addMc=(p,arr,ref)=>arr.forEach(q=>mk(p,"mc",q.question,(q.options||[]).slice(0,4),q.answer||0,ref));
+ addMc(0,take(by(1),2));
+ mk(1,"ess","Quan sát hình hoặc làm thí nghiệm ảo của bài rồi ghi lại 2 điều con nhìn thấy hoặc nhận ra.","","","mục HỌC BẰNG HÌNH ẢNH hoặc Thí nghiệm ảo của bài");
+ addMc(1,take(by(1),2).concat(take(by(2),1)));
+ addMc(2,take(by(2),2).concat(take(by(3),1)));
+ const tf=tfs[0];if(tf)(tf.items||[]).slice(0,3).forEach(x=>mk(2,"yn",x.text,"",x.answer?"Đúng":"Sai"));
+ mk(2,"ess",`Nêu ý nghĩa hoặc vai trò của nội dung chính trong bài “${l.name}”.`,"","");
+ const ap=((D.cfg.apply&&D.cfg.apply[l.id])||[]).slice(0,2);
+ if(ap.length)ap.forEach(x=>mk(3,"ess",x.q,"",""));else mk(3,"ess",`Hãy nêu một hiện tượng hoặc tình huống trong đời sống em có liên quan đến bài “${l.name}” và giải thích bằng kiến thức vừa học.`,"","");
+ return{obj:[`Nêu được nội dung chính của bài “${l.name}”.`,`Giải thích được các khái niệm, quá trình trọng tâm của bài.`,`Vận dụng được kiến thức của bài để giải thích một hiện tượng trong đời sống.`],show:false,items:it}}
+SEC.gdAuto=all=>{const l=findLesson(V.lesson);
+ if(!all){const g=gdGet(l.id);if(g&&(g.items||[]).length&&!confirm("Bài này đã có phiếu. Thay bằng bản nháp mới? (câu đã soạn sẽ mất)"))return;gdSet(l.id,gdDraft(l));gradeRender();toast("✅ Đã soạn nháp. Hãy xem lại, sửa mục tiêu và các câu cho phù hợp.");return}
+ const ls=lessonsOf(l.g).filter(x=>!gdHas(x));if(!ls.length)return toast("Mọi bài của khối này đều đã có phiếu");
+ if(!confirm(`Soạn nháp phiếu cho ${ls.length} bài chưa có phiếu của ${gName(l.g)}? (bài đã có phiếu được giữ nguyên)`))return;
+ ls.forEach(x=>{D.cfg.guide=D.cfg.guide||{};D.cfg.guide[x.id]=gdDraft(x)});saveD();gradeRender();toast(`✅ Đã soạn nháp ${ls.length} bài. Hãy rà soát từng bài.`)};
+
+/* ---------- xuất .docx ---------- */
+const W=(t,o)=>{o=o||{};return `<w:r><w:rPr>${o.b?"<w:b/>":""}${o.i?"<w:i/>":""}${o.c?`<w:color w:val="${o.c}"/>`:""}<w:sz w:val="${o.sz||24}"/><w:szCs w:val="${o.sz||24}"/></w:rPr><w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`};
+const WP=(inner,o)=>{o=o||{};return `<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}${o.bd?`<w:pBdr><w:left w:val="single" w:sz="36" w:space="6" w:color="${o.bd}"/></w:pBdr>`:""}${o.shd?`<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>`:""}${o.tab?`<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9900"/></w:tabs>`:""}<w:spacing w:before="${o.bf||0}" w:after="${o.af==null?80:o.af}"${o.line?` w:line="${o.line}" w:lineRule="exact"`:""}/>${o.ind?`<w:ind w:left="${o.ind}"/>`:""}${o.jc?`<w:jc w:val="${o.jc}"/>`:""}</w:pPr>${inner}</w:p>`};
+const dotLine=()=>WP(`<w:r><w:tab/></w:r>`,{tab:1,af:0,line:420});
+function gdDocBody(l,withAns){const g=gdGet(l.id)||{obj:[],items:[]};let x="",n=0;
+ x+=WP(W("PHIẾU HƯỚNG DẪN TỰ HỌC",{b:1,sz:32,c:"166534"}),{jc:"center",af:40});
+ x+=WP(W(`${gName(l.g)} · ${l.ch.name}`,{i:1,sz:22,c:"475569"}),{jc:"center",af:20});
+ x+=WP(W(`Bài ${l.no}. ${l.name}`,{b:1,sz:28}),{jc:"center",af:120});
+ if(withAns)x+=WP(W("BẢN DÀNH CHO GIÁO VIÊN (có đáp án gợi ý)",{b:1,sz:22,c:"b91c1c"}),{jc:"center",af:100});
+ x+=WP(W("Họ và tên: ")+`<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:tab/></w:r>`+W("  Lớp: ___________"),{tab:1,af:160});
+ if((g.obj||[]).length){x+=WP(W("🎯 MỤC TIÊU BÀI HỌC".replace("🎯 ",""),{b:1,c:"166534"}),{shd:"E2F5E7",bf:60,keep:1});g.obj.forEach(o=>{x+=WP(W("•  "+o),{ind:300,af:40})})}
+ x+=WP(W("Cách làm: in phiếu, vừa làm vừa khai thác nội dung trên web (www.nbk.edu.vn). Câu có ký hiệu → Xem: chỉ nơi cần tra cứu.",{i:1,sz:21,c:"475569"}),{bf:80,af:100});
+ GP.forEach((p,pi)=>{const its=(g.items||[]).filter(y=>y.p===pi);if(!its.length)return;
+  x+=WP(W(`PHẦN ${pi+1}. ${p[0]}`,{b:1,c:p[2].slice(1)})+W(`  – ${p[1]}`,{i:1,sz:21,c:"475569"}),{shd:p[3],bd:p[2].slice(1),bf:140,af:80,keep:1});
+  its.forEach(it=>{n++;const q=it.q.replace(/_{3,}/g,"……………………");
+   x+=WP(W(`Câu ${n}. `,{b:1})+W(q),{keep:1,af:40});
+   if(it.ref)x+=WP(W("→ Xem: "+it.ref,{i:1,sz:21,c:"0369a1"}),{ind:300,af:40,keep:1});
+   if(it.t==="mc"){const o=(it.o||[]).map((t,i)=>t?`${AL[i]}. ${t}`:"").filter(Boolean),long=o.some(t=>t.length>30);
+    if(long)o.forEach(t=>{x+=WP(W(t),{ind:400,af:20})});else x+=WP(W(o.join("          ")),{ind:400,af:60})}
+   else if(it.t==="yn")x+=WP(W("☐ Đúng            ☐ Sai"),{ind:400,af:60});
+   else if(it.t==="fill")x+=dotLine();
+   else{x+=dotLine();x+=dotLine();x+=dotLine()}
+   if(withAns){const at=gdAnswerText(it);if(at)x+=WP(W("Đáp án: ",{b:1,c:"b91c1c",sz:21})+W(at,{c:"b91c1c",sz:21}),{ind:400,af:60})}})});
+ x+=WP(W("Hết phiếu · Hệ thống tự học KHTN & Sinh học – www.nbk.edu.vn",{i:1,sz:20,c:"64748b"}),{jc:"center",bf:160});
+ return x}
+const pageBreak=`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`;
+function gdBuildDocx(bodies){
+ const NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ return zipBlob({
+  "[Content_Types].xml":H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
+  "_rels/.rels":H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+  "word/_rels/document.xml.rels":H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+  "word/styles.xml":H+`<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`,
+  "word/document.xml":H+`<w:document ${NS}><w:body>${bodies.join(pageBreak)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="1134" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`
+ },"application/vnd.openxmlformats-officedocument.wordprocessingml.document")}
+const fname=l=>"Phieu-tu-hoc-"+gName(l.g).replace(/\s/g,"")+"-Bai"+l.no+".docx";
+SEC.gdDocx=(lid,ans)=>{const l=findLesson(lid);if(!gdHas(l))return toast("Bài này chưa có phiếu","err");download(gdBuildDocx([gdDocBody(l,!!ans)]),fname(l)+"");toast("✅ Đã tải phiếu (.docx). Mở bằng Word để in hoặc chỉnh sửa.")};
+SEC.gdExportChap=()=>{const l=findLesson(V.lesson),ls=l.ch.lessons.map(x=>findLesson(x.id)).filter(x=>x&&gdHas(x));if(!ls.length)return toast("Chương này chưa có phiếu nào","err");
+ const ans=confirm("Xuất kèm đáp án (bản cho giáo viên)?\nOK = có đáp án · Hủy = bản cho học sinh");download(gdBuildDocx(ls.map(x=>gdDocBody(x,ans))),`Phieu-tu-hoc-${gName(l.g).replace(/\s/g,"")}-${l.ch.name.replace(/[^\p{L}\p{N}]+/gu,"-").slice(0,30)}${ans?"-DapAn":""}.docx`);toast(`✅ Đã xuất ${ls.length} phiếu của chương`)};
 })();
