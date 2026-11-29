@@ -337,7 +337,7 @@ SEC.gdAuto=()=>{const l=findLesson(V.lesson),g=gdGet(l.id);if(g&&(g.items||[]).l
  gradeRender();toast("✅ Đã chèn khung mẫu. Hãy thay các nội dung trong [ ] bằng nội dung bài học.")};
 
 /* ---------- xuất .docx ---------- */
-const W=(t,o)=>{o=o||{};return `<w:r><w:rPr>${o.b?"<w:b/>":""}${o.i?"<w:i/>":""}${o.c?`<w:color w:val="${o.c}"/>`:""}<w:sz w:val="${o.sz||24}"/><w:szCs w:val="${o.sz||24}"/></w:rPr><w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`};
+const W=(t,o)=>{o=o||{};return `<w:r><w:rPr>${o.b?"<w:b/>":""}${o.i?"<w:i/>":""}${o.c?`<w:color w:val="${o.c}"/>`:""}<w:sz w:val="${o.sz||24}"/><w:szCs w:val="${o.sz||24}"/></w:rPr><w:t xml:space="preserve">${xesc(SEC.conFix?SEC.conFix(String(t)):t)}</w:t></w:r>`};
 const WP=(inner,o)=>{o=o||{};return `<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}${o.bd?`<w:pBdr><w:left w:val="single" w:sz="36" w:space="6" w:color="${o.bd}"/></w:pBdr>`:""}${o.shd?`<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>`:""}${o.tab?`<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9900"/></w:tabs>`:o.t2?`<w:tabs><w:tab w:val="left" w:pos="${o.t2===1?5400:o.t2}"/></w:tabs>`:""}<w:spacing w:before="${o.bf||0}" w:after="${o.af==null?80:o.af}"${o.line?` w:line="${o.line}" w:lineRule="exact"`:""}/>${o.ind?`<w:ind w:left="${o.ind}"/>`:""}${o.jc?`<w:jc w:val="${o.jc}"/>`:""}</w:pPr>${inner}</w:p>`};
 const dotLine=()=>WP(`<w:r><w:tab/></w:r>`,{tab:1,af:0,line:420});
 const DOCIMG={list:[]};
@@ -484,7 +484,45 @@ SEC.admin=()=>{const g=admGrade,ls=lessonsOf(g),done=ls.filter(gdHas).length,nq=
  <div class="fb info"><b>Phiếu này để khai thác nội dung bài từng bước</b> (không phải phiếu củng cố – ôn tập có mục riêng). <b>Cách làm:</b> ① Tải tệp mẫu Excel → ② điền mục tiêu và các câu hỏi cho từng bài (9 dạng: Đúng/Sai, Có/Không, nhiều nhận định, tích 1 hoặc nhiều đáp án, ghép cột, chọn từ khóa, điền ngắn, tự viết – mỗi bước kèm gợi ý và chốt kiến thức) → ③ chọn đúng khối rồi tải tệp lên. Có thể xuất dữ liệu đang có ra Excel để sửa hàng loạt rồi tải lại.</div>
  <div class="row" style="margin:10px 0"><button class="btn" onclick="SEC.gaTpl()">⬇ Tải tệp mẫu Excel</button><button class="btn blue" onclick="$('gaFile').click()">⬆ Tải dữ liệu từ Excel (${gName(g)})</button><button class="btn sec" onclick="SEC.gaExport()">📤 Xuất dữ liệu hiện có (${gName(g)})</button><input type="file" id="gaFile" accept=".xlsx" class="hidden" onchange="SEC.gaImport(this.files[0]);this.value=''"></div>
  <p><b>${gName(g)}:</b> ${done}/${ls.length} bài đã có phiếu · ${nq} câu. Muốn sửa từng câu hoặc xuất Word kèm chọn câu, bấm tên bài bên dưới rồi vào mục 🧭 HƯỚNG DẪN TỰ HỌC.</p>
- <div style="max-height:420px;overflow:auto;border:1px solid #e2e8f0;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="background:#f1f5f9"><th style="text-align:left;padding:6px">Bài</th><th style="text-align:left">Tên bài</th><th>Mục tiêu</th><th>Số câu</th><th></th></tr>${ls.map(l=>{const d=gdGet(l.id)||{obj:[],items:[]};return `<tr style="border-top:1px solid #e2e8f0"><td style="padding:5px 6px">${l.no}</td><td>${E(l.name)}</td><td style="text-align:center">${(d.obj||[]).length||"–"}</td><td style="text-align:center">${(d.items||[]).length||"–"}</td><td style="text-align:right;padding-right:6px"><a href="#" onclick="event.preventDefault();SEC.gaOpen('${l.id}')">mở bài ›</a></td></tr>`}).join("")}</table></div></div>`};
+ <div style="max-height:420px;overflow:auto;border:1px solid #e2e8f0;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="background:#f1f5f9"><th style="text-align:left;padding:6px">Bài</th><th style="text-align:left">Tên bài</th><th>Mục tiêu</th><th>Số câu</th><th></th></tr>${ls.map(l=>{const d=gdGet(l.id)||{obj:[],items:[]};return `<tr style="border-top:1px solid #e2e8f0"><td style="padding:5px 6px">${l.no}</td><td>${E(l.name)}</td><td style="text-align:center">${(d.obj||[]).length||"–"}</td><td style="text-align:center">${(d.items||[]).length||"–"}</td><td style="text-align:right;padding-right:6px"><a href="#" onclick="event.preventDefault();SEC.gaOpen('${l.id}')">mở bài ›</a></td></tr>`}).join("")}</table></div></div>${SEC.conCard()}`};
 SEC.gaTpl=xlsxTemplate;
 SEC.gaOpen=id=>{const l=findLesson(id);go({name:"grade",g:l.g,lesson:null});pickLesson(id)};
+
+/* ================= XƯNG HÔ: tự đổi “em” → “con” khi nói với học sinh =================
+   Chỉ đổi từ “em” đứng riêng (không đụng xem, kem, 1em…) và bỏ qua các cụm chỉ người/việc khác:
+   trẻ em, em bé, anh em, chị em, em gái, em trai, em ruột, em họ, em út, em nhỏ. Không đổi chữ in hoa “EM” (sóng EM…). */
+const CON_RX=/(?<![\p{L}\p{N}_])(?<![Tt]rẻ )(?<![Aa]nh )(?<![Cc]hị )([Ee])m(?![\p{L}\p{N}_])(?! (?:bé|gái|trai|ruột|họ|út|nhỏ)(?![\p{L}\p{N}_]))/gu;
+const conFix=s=>{if(typeof s!=="string"||s.length<2||!/[Ee]m/.test(s))return s;let t=s;try{t=s.normalize("NFC")}catch(e){}
+ const r=t.replace(CON_RX,(m,c)=>c==="E"?"Con":"con");return r===t?s:r};
+SEC.conFix=conFix;
+const conOn=()=>!(typeof D!=="undefined"&&D&&D.cfg&&D.cfg.conFix===false);
+const CON_SKIP=new Set(["SCRIPT","STYLE","NOSCRIPT","TEXTAREA","INPUT","SELECT","OPTION","CODE","PRE","CANVAS","SVG"]);
+function conWalk(root){if(!root||!conOn())return;
+ if(root.nodeType===3){const p=root.parentElement;if(p&&!conSkipEl(p)){const v=root.nodeValue,n=conFix(v);if(n!==v)root.nodeValue=n}return}
+ if(root.nodeType!==1||conSkipEl(root))return;
+ const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode(n){if(n.nodeType===1)return conSkipEl(n)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;return NodeFilter.FILTER_ACCEPT}});
+ let n;while(n=w.nextNode()){const v=n.nodeValue,t=conFix(v);if(t!==v)n.nodeValue=t}
+ const els=root.matches&&root.matches("[placeholder],[title]")?[root]:[];root.querySelectorAll&&root.querySelectorAll("[placeholder],[title]").forEach(e=>els.push(e));
+ els.forEach(e=>["placeholder","title"].forEach(a=>{const v=e.getAttribute(a);if(v){const t=conFix(v);if(t!==v)e.setAttribute(a,t)}}))}
+function conSkipEl(e){if(CON_SKIP.has(e.tagName)||e.isContentEditable||e.closest&&e.closest("[data-nocon],[lang=en],.noconfix"))return true;return false}
+function conStart(){conWalk(document.body);new MutationObserver(ms=>{if(!conOn())return;for(const m of ms){if(m.type==="characterData")conWalk(m.target);else m.addedNodes.forEach(conWalk)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
+if(document.body)conStart();else document.addEventListener("DOMContentLoaded",conStart);
+
+/* ---------- quét & sửa vĩnh viễn trong dữ liệu (ngân hàng câu hỏi, phiếu tự học, vận dụng, ghi chú) ---------- */
+const CON_SKIPK=new Set(["id","lesson","lesNo","type","data","mime","url","thumb","kind","section","size","order","w","h","level","a","answer","ans"]);
+function conTargets(){const t=[["Ngân hàng câu hỏi",D.questions],["Phiếu hướng dẫn tự học",D.cfg.guide],["Câu vận dụng",D.cfg.apply]];return t}
+function conScan(doIt){const out={n:0,samples:[],mats:new Set()};
+ const fixStr=(s,k)=>{const t=conFix(s);if(t!==s){out.n++;if(out.samples.length<8){const m=s.search(/[Ee]m(?![\p{L}\p{N}_])/u);out.samples.push("…"+s.slice(Math.max(0,m-18),m+22).replace(/\s+/g," ")+"…")}}return t};
+ const walk=(o,tag)=>{if(Array.isArray(o)){o.forEach((x,i)=>{if(typeof x==="string")o[i]=doIt?fixStr(x):(fixStr(x),x);else walk(x,tag)});return}
+  if(o&&typeof o==="object"){for(const k of Object.keys(o)){const v=o[k];if(CON_SKIPK.has(k)&&k!=="a")continue;if(typeof v==="string"){if(/^(data:|https?:)/.test(v))continue;const t=fixStr(v,k);if(doIt)o[k]=t}else walk(v,tag)}}};
+ conTargets().forEach(([n,o])=>walk(o,n));
+ (typeof materials!=="undefined"?materials:[]).forEach(m=>{if(m.kind==="zoom")return;["name","text","note","desc"].forEach(k=>{if(typeof m[k]==="string"){const t=fixStr(m[k]);if(t!==m[k]&&doIt){m[k]=t;out.mats.add(m)}}});(m.hot||[]).forEach(h=>["title","text","label"].forEach(k=>{if(typeof h[k]==="string"){const t=fixStr(h[k]);if(doIt&&t!==h[k]){h[k]=t;out.mats.add(m)}}}))});
+ return out}
+SEC.conCard=()=>`<div class="card" style="margin-top:12px"><h3 style="margin-top:0">✏️ Chuẩn hóa xưng hô: “em” → “con”</h3><p class="muted" style="margin-top:0">Khi nói với học sinh, hệ thống dùng “con”. Chỉ đổi từ <b>em</b> đứng riêng (không đụng xem, kem, 1em…) và giữ nguyên các cụm khác như <i>trẻ em, em bé, anh em, chị em, em gái, em trai</i>.</p>
+ <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" ${conOn()?"checked":""} onchange="SEC.conToggle(this.checked)"> <b>Tự động đổi khi hiển thị trên web</b> (kể cả nội dung AI trả lời hoặc nội dung nhập từ Word/Excel)</label>
+ <div class="row"><button class="btn sm" onclick="SEC.conRun(false)">🔍 Quét dữ liệu xem còn chỗ nào “em”</button><button class="btn sm warn" onclick="SEC.conRun(true)">✅ Sửa vĩnh viễn trong dữ liệu</button></div><div id="conOut" class="muted" style="margin-top:6px"></div></div>`;
+SEC.conToggle=on=>{D.cfg.conFix=!!on;saveD();toast(on?"✅ Đã bật tự động đổi “em” → “con”":"Đã tắt tự động đổi (chữ “em” hiển thị nguyên)");if(on)conWalk(document.body)};
+SEC.conRun=async fix=>{if(fix&&!confirm("Đổi “em” → “con” trong toàn bộ ngân hàng câu hỏi, phiếu tự học, câu vận dụng và ghi chú? (nên xuất bản sao lưu trước)"))return;
+ const r=conScan(fix);if(fix){saveD();for(const m of r.mats)await idbPut(m)}
+ $("conOut").innerHTML=r.n?`${fix?"✅ Đã sửa":"Tìm thấy"} <b>${r.n}</b> chỗ.${r.samples.length?"<br>Ví dụ: "+r.samples.map(s=>"<code>"+E(s)+"</code>").join(" · "):""}`:"✅ Không còn chỗ nào cần sửa."};
 })();
