@@ -234,6 +234,8 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 .hand.tile{right:14px;top:auto;bottom:4px;font-size:44px;animation:ptt .85s ease-in-out infinite,blk 1.7s ease-in-out infinite}
 @keyframes ptt{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
 
+.qbox .zv{height:min(50vh,400px)}.gdthumb{display:inline-block;position:relative;margin:4px 6px 0 0;border:2px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#0f172a}.gdthumb img{display:block;height:80px}.gdthumb button{position:absolute;top:2px;right:2px;border:0;background:#dc2626;color:#fff;border-radius:6px;cursor:pointer;font-size:12px;padding:1px 6px}#gd_imgbox{border:2px dashed #0284c7;border-radius:12px;padding:10px;background:#f0f9ff}#gd_crop canvas{max-width:100%;border:2px solid #0284c7;border-radius:8px;cursor:crosshair;touch-action:none;background:#fff}
+
 </style>
 </head>
 <body>
@@ -452,7 +454,7 @@ async function unzip(buf,filter){let dv=new DataView(buf),u8=new Uint8Array(buf)
 const CRC_T=(()=>{let t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
 function zipBlob(files,type){const te=new TextEncoder();let parts=[],central=[],off=0;
- for(const[name,content]of Object.entries(files)){const nb=te.encode(name),db=te.encode(content),crc=crc32(db);
+ for(const[name,content]of Object.entries(files)){const nb=te.encode(name),db=(content instanceof Uint8Array?content:te.encode(content)),crc=crc32(db);
   const lh=new Uint8Array(30+nb.length),lv=new DataView(lh.buffer);lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(12,0x21,true);lv.setUint32(14,crc,true);lv.setUint32(18,db.length,true);lv.setUint32(22,db.length,true);lv.setUint16(26,nb.length,true);lh.set(nb,30);
   const ch=new Uint8Array(46+nb.length),cv=new DataView(ch.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(14,0x21,true);cv.setUint32(16,crc,true);cv.setUint32(20,db.length,true);cv.setUint32(24,db.length,true);cv.setUint16(28,nb.length,true);cv.setUint32(42,off,true);ch.set(nb,46);
   parts.push(lh,db);central.push(ch);off+=lh.length+db.length}
