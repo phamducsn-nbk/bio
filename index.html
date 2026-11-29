@@ -414,7 +414,7 @@ function go(v){if(!leaveTest())return;Object.assign(V,v);render();scrollTo(0,0)}
 function navHTML(){let h=`<button class="${V.name==="home"?"on":""}" onclick="go({name:'home'})">🏠 Trang chủ</button>`;
  h+=GR.map(([g,n])=>`<button class="${(V.name==="grade"||V.name==="lesson")&&V.g===g?"on":""}" onclick="go({name:'grade',g:'${g}',lesson:null})">${n}</button>`).join("");
  if(window.NET&&NET.on()&&!isTeacher())h+=`<button class="${V.name==="online"?"on":""}" onclick="go({name:'online'})">🌐 Thi online</button>`;
- if(isTeacher()){h+=`<span class="sp"></span>`+[["toc","📚 Mục lục"],["bank","📥 Câu hỏi"],["exam","📝 RA ĐỀ KIỂM TRA"],["results","📊 Kết quả"],...(window.ESL?[["esl","🔤 ESL"]]:[]),...(window.NET?[["net","☁ Kết nối & HS"]]:[]),["pub","📤 Xuất bản"]].map(([k,t])=>`<button class="ad ${V.name==="adm"&&V.adm===k?"on":""}" onclick="go({name:'adm',adm:'${k}'})">${t}</button>`).join("")}
+ if(isTeacher()){h+=`<span class="sp"></span>`+[["toc","📚 Mục lục"],["bank","📥 Câu hỏi"],["exam","📝 RA ĐỀ KIỂM TRA"],["results","📊 Kết quả"],...(window.ESL?[["esl","🔤 ESL"]]:[]),...(window.SEC&&SEC.admin?[["guide","🧭 Phiếu tự học"]]:[]),...(window.NET?[["net","☁ Kết nối & HS"]]:[]),["pub","📤 Xuất bản"]].map(([k,t])=>`<button class="ad ${V.name==="adm"&&V.adm===k?"on":""}" onclick="go({name:'adm',adm:'${k}'})">${t}</button>`).join("")}
  return h}
 function render(){
  $("nav").innerHTML=navHTML();
@@ -752,7 +752,7 @@ async function shrinkImage(dataUrl,maxDim=1600,q=.82){const img=await loadImg(da
 
 /* ====== QUẢN TRỊ: mục lục, ngân hàng câu hỏi, kết quả, xuất bản ====== */
 let admGrade="k6";
-function admRender(){const a=V.adm;if(a==="toc")tocRender();else if(a==="bank")bankRender();else if(a==="exam")examRender();else if(a==="results")resRender();else if(a==="esl"&&window.ESL)ESL.admin();else if(a==="net"&&window.NET)NET.admin();else pubRender()}
+function admRender(){const a=V.adm;if(a==="toc")tocRender();else if(a==="bank")bankRender();else if(a==="exam")examRender();else if(a==="results")resRender();else if(a==="esl"&&window.ESL)ESL.admin();else if(a==="net"&&window.NET)NET.admin();else if(a==="guide"&&window.SEC&&SEC.admin)SEC.admin();else pubRender()}
 const gradeSeg=(cur,fn)=>`<span class="seg" style="flex-wrap:wrap">${GR.map(([g,n])=>`<button class="${cur===g?"on":""}" onclick="${fn}('${g}')">${n}</button>`).join("")}</span>`;
 
 /* ---------- MỤC LỤC ---------- */
