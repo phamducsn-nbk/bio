@@ -140,9 +140,9 @@ function zInit(box){box.dataset.ready="1";const m=zFind(box.dataset.id);if(!m)re
 /* ================= HƯỚNG DẪN TỰ HỌC (mục đầu tiên của bài) =================
    Dữ liệu: D.cfg.guide[lessonId] = { obj:[mục tiêu], show:bool (HS xem đáp án), items:[{id,p,t,q,o,a,ref}] }
    p: 0 Khởi động · 1 Khám phá · 2 Hiểu và giải thích · 3 Vận dụng
-   t: mc (trắc nghiệm) · yn (đúng/sai) · fill (điền ngắn) · ess (tự luận)             */
+   t: mc · multi · yn · match (pairs) · kw (bank) · fill · ess             */
 const GP=[["KHỞI ĐỘNG","Nhớ lại những điều con đã biết","#16a34a","E2F5E7"],["KHÁM PHÁ","Quan sát hình, làm thí nghiệm ảo, tìm thông tin trên web","#0284c7","DDF0FB"],["HIỂU VÀ GIẢI THÍCH","Trả lời vì sao, so sánh, nêu ý nghĩa","#7c3aed","EAE3FB"],["VẬN DỤNG","Dùng kiến thức giải quyết tình huống thực tế","#d97706","FDEBCB"]];
-const GT={mc:"Trắc nghiệm (A, B, C, D)",yn:"Đúng / Sai",fill:"Điền ngắn",ess:"Tự luận"};
+const GT={mc:"Tích chọn 1 đáp án",multi:"Tích chọn nhiều đáp án",yn:"Đúng / Sai",match:"Ghép cột",kw:"Chọn từ khóa điền chỗ trống",fill:"Điền ngắn",ess:"Tự viết (tự luận)"};
 const gdGet=lid=>(D.cfg.guide&&D.cfg.guide[lid])||null;
 function gdSet(lid,g){D.cfg.guide=D.cfg.guide||{};D.cfg.guide[lid]=g;saveD()}
 const gdHas=l=>{const g=gdGet(l.id);return!!(g&&((g.obj||[]).length||(g.items||[]).length))};
@@ -154,7 +154,25 @@ const gdAns=id=>{try{return JSON.parse(localStorage.getItem(gdDraftKey(id))||"{}
 const gdAnsSet=(id,o)=>{try{localStorage.setItem(gdDraftKey(id),JSON.stringify(o))}catch(e){}};
 const AL="ABCD";
 const gdRev={};
-function gdAnswerText(it){if(it.t==="mc"){const i=+it.a;return isNaN(i)||!it.o?"":AL[i]+". "+(it.o[i]||"")}return String(it.a||"")}
+const gdNorm=s=>String(s==null?"":s).toLowerCase().normalize("NFC").replace(/\s+/g," ").replace(/[.,;:!?]+$/,"").trim();
+function gdShuf(it){const n=(it.pairs||[]).length,a=[...Array(n).keys()];let h=0;for(const c of String(it.id))h=(h*31+c.charCodeAt(0))>>>0;const r=()=>(h=(h*1664525+1013904223)>>>0)/4294967296;for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const gdKwAns=it=>String(it.a||"").split(";").map(x=>x.trim());
+function gdBank(it){const w=[...new Set([...gdKwAns(it),...String(it.bank||"").split(",").map(x=>x.trim())].filter(Boolean))];let h=0;for(const c of String(it.id))h=(h*17+c.charCodeAt(0))>>>0;return w.sort((x,y)=>((h^x.length*7919+x.charCodeAt(0))%97)-((h^y.length*7919+y.charCodeAt(0))%97)||x.localeCompare(y))}
+function gdAnswerText(it){const t=it.t;
+ if(t==="mc"){const i=+it.a;return isNaN(i)||!it.o?"":AL[i]+". "+(it.o[i]||"")}
+ if(t==="multi")return(it.a||[]).map(i=>AL[i]+". "+((it.o||[])[i]||"")).join("; ");
+ if(t==="match"){const sh=gdShuf(it);return(it.pairs||[]).map((p,i)=>(i+1)+" – "+AL[sh.indexOf(i)]).join(";  ")}
+ if(t==="kw")return gdKwAns(it).map((w,i)=>(i+1)+") "+w).join("  ");
+ return String(it.a||"").split("|").join("  hoặc  ")}
+function gdCheckItem(it,v){const t=it.t;
+ if(t==="ess")return null;
+ if(t==="mc")return v===undefined||v===null?false:+v===+it.a;
+ if(t==="multi"){const a=[...(it.a||[])].sort().join(),b=[...(Array.isArray(v)?v:[])].sort().join();return a===b&&a!==""}
+ if(t==="yn")return v===it.a;
+ if(t==="fill"){if(!String(it.a||"").trim())return null;return String(it.a).split("|").map(gdNorm).includes(gdNorm(v))}
+ if(t==="match"){const n=(it.pairs||[]).length;return Array.isArray(v)&&n>0&&Array.from({length:n},(_,i)=>v[i]===i).every(Boolean)}
+ if(t==="kw"){const a=gdKwAns(it);return Array.isArray(v)&&a.every((w,i)=>gdNorm(v[i])===gdNorm(w))}
+ return null}
 
 function guideView(l,el){const g=gdGet(l.id)||{obj:[],items:[]},T=isTeacher(),ans=gdAns(l.id),showA=T||g.show;
  let h="";
@@ -167,18 +185,40 @@ function guideView(l,el){const g=gdGet(l.id)||{obj:[],items:[]},T=isTeacher(),an
  GP.forEach((p,pi)=>{const its=(g.items||[]).filter(x=>x.p===pi);if(!its.length)return;
   h+=`<div style="margin:14px 0 6px;padding:8px 12px;border-radius:10px;background:#${p[3]};border-left:6px solid ${p[2]}"><b style="color:${p[2]}">PHẦN ${pi+1}. ${p[0]}</b> <span class="muted" style="font-size:13px">– ${p[1]}</span></div>`;
   its.forEach(it=>{n++;h+=gdItemHTML(l,g,it,n,ans,showA,T)})});
+ const st=GS[l.id],pct=st&&st.tot?Math.round(st.ok/st.tot*100):0;
+ h+=`<div class="card" id="gd_sum" style="margin-top:14px;background:#fffbeb;border:2px solid #fcd34d"><div class="row"><button class="btn" onclick="SEC.gdCheck('${l.id}')">✅ Kiểm tra &amp; nộp phiếu</button><span class="muted" style="font-size:13px">Hệ thống chấm các câu tích chọn, ghép cột, chọn từ khóa, điền ngắn; câu tự viết do thầy/cô xem.</span></div>${st?`<div style="margin-top:8px;font-size:16px"><b>Kết quả:</b> đúng <b>${st.ok}/${st.tot}</b> câu tự chấm (${pct}%) · đã trả lời ${st.done}/${st.n} câu${st.tot&&st.ok<st.tot?` · <span style="color:#991b1b">Con xem lại các câu viền đỏ rồi bấm kiểm tra lại nhé.</span>`:st.tot?` · <span style="color:#166534">Tuyệt vời! 🎉</span>`:""}</div>`:""}</div>`;
  el.innerHTML=h}
-function gdItemHTML(l,g,it,n,ans,showA,T){const v=ans[it.id],id=it.id;let body="";
- const q=E(it.q).replace(/_{3,}/g,'<span style="display:inline-block;min-width:80px;border-bottom:2px dotted #64748b">&nbsp;</span>').replace(/\n/g,"<br>");
- if(it.t==="mc")body=`<div style="display:grid;gap:4px;margin-top:6px">${(it.o||[]).map((o,i)=>o?`<label style="cursor:pointer"><input type="radio" name="gd_${id}" ${v===i?"checked":""} onchange="SEC.gdSave('${l.id}','${id}',${i})"> <b>${AL[i]}.</b> ${E(o)}</label>`:"").join("")}</div>`;
- else if(it.t==="yn")body=`<div class="row" style="margin-top:6px">${["Đúng","Sai"].map(o=>`<label style="cursor:pointer;margin-right:16px"><input type="radio" name="gd_${id}" ${v===o?"checked":""} onchange="SEC.gdSave('${l.id}','${id}','${o}')"> ${o}</label>`).join("")}</div>`;
- else if(it.t==="fill")body=`<input type="text" style="width:100%;margin-top:6px" placeholder="Con điền câu trả lời…" value="${E(v||"")}" oninput="SEC.gdSave('${l.id}','${id}',this.value)">`;
- else body=`<textarea rows="3" style="width:100%;margin-top:6px" placeholder="Con viết câu trả lời…" oninput="SEC.gdSave('${l.id}','${id}',this.value)">${E(v||"")}</textarea>`;
- const at=gdAnswerText(it),ok=showA&&at?`<div class="fb info" style="margin-top:6px"><b>Đáp án gợi ý:</b> ${br(at)}</div>`:"";
+function gdItemHTML(l,g,it,n,ans,showA,T){const v=ans[it.id],id=it.id,res=(GC[l.id]||{})[id],lid=l.id;let body="";
+ const hole='<span style="display:inline-block;min-width:80px;border-bottom:2px dotted #64748b">&nbsp;</span>';
+ let q=E(it.q).replace(/\n/g,"<br>");
+ if(it.t==="kw"){let k=0;const bank=gdBank(it),cur=Array.isArray(v)?v:[];
+  q=q.replace(/_{3,}/g,()=>{const i=k++;return `<select style="margin:0 3px;padding:3px 6px;border:2px solid #7c3aed;border-radius:8px;font-weight:700;color:#5b21b6;background:#faf5ff" onchange="SEC.gdSaveAt('${lid}','${id}',${i},this.value)"><option value="">▼ chọn từ</option>${bank.map(w=>`<option ${cur[i]===w?"selected":""}>${E(w)}</option>`).join("")}</select>`});
+  body=`<div class="muted" style="font-size:13px;margin-top:4px">Từ khóa gợi ý: ${bank.map(w=>`<span class="pill" style="background:#ede9fe;color:#5b21b6">${E(w)}</span>`).join(" ")}</div>`}
+ else q=q.replace(/_{3,}/g,hole);
+ if(it.t==="mc")body=`<div style="display:grid;gap:4px;margin-top:6px">${(it.o||[]).map((o,i)=>o?`<label style="cursor:pointer"><input type="radio" name="gd_${id}" ${v===i?"checked":""} onchange="SEC.gdSave('${lid}','${id}',${i})"> <b>${AL[i]}.</b> ${E(o)}</label>`:"").join("")}</div>`;
+ else if(it.t==="multi"){const cur=Array.isArray(v)?v:[];body=`<div style="display:grid;gap:4px;margin-top:6px">${(it.o||[]).map((o,i)=>o?`<label style="cursor:pointer"><input type="checkbox" ${cur.includes(i)?"checked":""} onchange="SEC.gdToggle('${lid}','${id}',${i},this.checked)"> <b>${AL[i]}.</b> ${E(o)}</label>`:"").join("")}</div>`}
+ else if(it.t==="yn")body=`<div class="row" style="margin-top:6px">${["Đúng","Sai"].map(o=>`<label style="cursor:pointer;margin-right:16px"><input type="radio" name="gd_${id}" ${v===o?"checked":""} onchange="SEC.gdSave('${lid}','${id}','${o}')"> ${o}</label>`).join("")}</div>`;
+ else if(it.t==="match"){const sh=gdShuf(it),cur=Array.isArray(v)?v:[];
+  body=`<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;margin-top:8px;align-items:center"><b class="muted" style="font-size:13px">Cột A</b><b class="muted" style="font-size:13px">Chọn ở cột B</b>${(it.pairs||[]).map((pr,i)=>`<div style="background:#f1f5f9;border-radius:8px;padding:6px 10px"><b>${i+1}.</b> ${E(pr[0])}</div><select style="padding:6px;border:2px solid #0284c7;border-radius:8px" onchange="SEC.gdSaveAt('${lid}','${id}',${i},this.value===''?-1:+this.value)"><option value="">▼ ghép với…</option>${sh.map((j,pos)=>`<option value="${j}" ${cur[i]===j?"selected":""}>${AL[pos]}. ${E(it.pairs[j][1])}</option>`).join("")}</select>`).join("")}</div>`}
+ else if(it.t==="fill")body=`<input type="text" style="width:100%;margin-top:6px" placeholder="Con điền câu trả lời…" value="${E(v||"")}" oninput="SEC.gdSave('${lid}','${id}',this.value)">`;
+ else if(it.t==="ess")body=`<textarea rows="3" style="width:100%;margin-top:6px" placeholder="Con tự viết câu trả lời của mình…" oninput="SEC.gdSave('${lid}','${id}',this.value)">${E(v||"")}</textarea>`;
+ const at=gdAnswerText(it),reveal=showA||(res===false&&g.show),ok=reveal&&at?`<div class="fb info" style="margin-top:6px"><b>Đáp án gợi ý:</b> ${br(at)}</div>`:"";
+ const mark=res===true?`<span class="pill" style="background:#dcfce7;color:#166534">✓ Đúng</span>`:res===false?`<span class="pill" style="background:#fee2e2;color:#991b1b">✗ Chưa đúng – con xem lại nhé</span>`:res===null?`<span class="pill" style="background:#e0f2fe;color:#075985">✍ Thầy/cô sẽ xem câu này</span>`:"";
  const ctl=T?`<span style="float:right;white-space:nowrap"><a href="#" onclick="event.preventDefault();SEC.gdMove('${it.id}',-1)" title="Lên">▲</a> <a href="#" onclick="event.preventDefault();SEC.gdMove('${it.id}',1)" title="Xuống">▼</a> <a href="#" style="margin-left:8px" onclick="event.preventDefault();SEC.gdItem('${it.id}')">✏ Sửa</a> <a href="#" style="margin-left:8px;color:#b91c1c" onclick="event.preventDefault();SEC.gdDel('${it.id}')">🗑 Xóa</a></span>`:"";
- return `<div class="qbox" style="margin-bottom:10px">${ctl}<div class="muted" style="font-size:12px">Câu ${n} · ${GT[it.t]}</div><div class="qt">${q}</div>${it.ref?`<div style="margin-top:4px;color:#0369a1;font-size:14px">👉 <b>Xem:</b> ${E(it.ref)}</div>`:""}${body}${ok}</div>`}
+ const bd=res===true?"border:2px solid #86efac":res===false?"border:2px solid #fca5a5":"";
+ return `<div class="qbox" style="margin-bottom:10px;${bd}">${ctl}<div class="muted" style="font-size:12px">Câu ${n} · ${GT[it.t]} ${mark}</div><div class="qt">${q}</div>${it.ref?`<div style="margin-top:4px;color:#0369a1;font-size:14px">👉 <b>Xem:</b> ${E(it.ref)}</div>`:""}${body}${ok}</div>`}
+const GC={};
+SEC.gdSaveAt=(lid,id,i,v)=>{const a=gdAns(lid),arr=Array.isArray(a[id])?a[id]:[];arr[i]=v;a[id]=arr;gdAnsSet(lid,a)};
+SEC.gdToggle=(lid,id,i,on)=>{const a=gdAns(lid),arr=Array.isArray(a[id])?a[id]:[],s=new Set(arr);on?s.add(i):s.delete(i);a[id]=[...s].sort();gdAnsSet(lid,a)};
+SEC.gdCheck=lid=>{const l=findLesson(lid),g=gdGet(lid)||{items:[]},a=gdAns(lid),res={};let ok=0,tot=0,done=0,essay=[];
+ g.items.forEach(it=>{const r=gdCheckItem(it,a[it.id]);res[it.id]=r;if(r!==null){tot++;if(r)ok++}else if(it.t==="ess"||it.t==="fill"){if(String(a[it.id]||"").trim())essay.push(String(it.q).slice(0,60)+" → "+String(a[it.id]).slice(0,300))}
+  const v=a[it.id];if(v!==undefined&&v!==""&&!(Array.isArray(v)&&!v.filter(x=>x!==undefined&&x!==""&&x!==-1).length))done++});
+ GC[lid]=res;GS[lid]={ok,tot,done,n:g.items.length};
+ if(window.NET&&NET.ev){NET.ev({ev:"guide",lesson:lid,sec:"guide",mode:"learn",score:ok,max:tot,info:JSON.stringify({done,n:g.items.length,essay:essay.slice(0,6)}).slice(0,1800)});NET.flush&&NET.flush()}
+ const y=window.scrollY;guideView(l,$("sec"));window.scrollTo(0,y);const sm=document.getElementById("gd_sum");if(sm)sm.scrollIntoView({block:"center",behavior:"smooth"})};
+const GS={};
 SEC.gdSave=(lid,id,v)=>{const a=gdAns(lid);a[id]=v;gdAnsSet(lid,a)};
-SEC.gdClear=lid=>{if(!confirm("Xóa các câu trả lời con đã nhập trên phiếu này?"))return;try{localStorage.removeItem(gdDraftKey(lid))}catch(e){}gradeRender()};
+SEC.gdClear=lid=>{if(!confirm("Xóa các câu trả lời con đã nhập trên phiếu này?"))return;try{localStorage.removeItem(gdDraftKey(lid))}catch(e){}delete GC[lid];delete GS[lid];gradeRender()};
 SEC.gdShow=on=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};g.show=!!on;gdSet(l.id,g);gradeRender()};
 SEC.gdObj=()=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};
  modal(`<h3>🎯 Mục tiêu bài học – Bài ${l.no}</h3><p class="muted">Mỗi dòng một mục tiêu, nên bắt đầu bằng động từ: Nêu được…, Trình bày được…, Giải thích được…, Vận dụng được…</p><textarea id="gd_obj" rows="7" style="width:100%">${E((g.obj||[]).join("\n"))}</textarea><div class="row" style="margin-top:8px"><button class="btn" onclick="SEC.gdObjDo()">💾 Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
@@ -187,19 +227,28 @@ SEC.gdDel=id=>{if(!confirm("Xóa câu này khỏi phiếu?"))return;const l=find
 SEC.gdMove=(id,d)=>{const l=findLesson(V.lesson),g=gdGet(l.id),a=g.items,i=a.findIndex(x=>x.id===id);if(i<0)return;let j=i+d;while(j>=0&&j<a.length&&a[j].p!==a[i].p)j+=d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];gdSet(l.id,g);gradeRender()};
 let GE=null;
 SEC.gdItem=id=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]};GE=id?JSON.parse(JSON.stringify(g.items.find(x=>x.id===id))):{id:"",p:1,t:"mc",q:"",o:["","","",""],a:0,ref:""};
+ if(GE.t==="kw"){let k=0;const w=gdKwAns(GE);GE.q=GE.q.replace(/_{3,}/g,()=>"["+(w[k++]||"")+"]")}
  modal(`<h3>${id?"✏ Sửa câu":"➕ Thêm câu"} – phiếu Bài ${l.no}</h3>
  <div class="row"><div class="fg"><label>Thuộc phần</label><select id="gd_p">${GP.map((p,i)=>`<option value="${i}" ${GE.p===i?"selected":""}>${i+1}. ${p[0]}</option>`).join("")}</select></div><div class="fg"><label>Dạng câu</label><select id="gd_t" onchange="SEC.gdType()">${Object.entries(GT).map(([k,v])=>`<option value="${k}" ${GE.t===k?"selected":""}>${v}</option>`).join("")}</select></div></div>
- <div class="fg"><label>Câu hỏi (với dạng điền: dùng ___ cho chỗ trống)</label><textarea id="gd_q" rows="3" style="width:100%">${E(GE.q)}</textarea></div>
+ <div class="fg"><label id="gd_ql">Câu hỏi</label><textarea id="gd_q" rows="3" style="width:100%">${E(GE.q)}</textarea></div>
  <div id="gd_ex"></div>
  <div class="fg"><label>👉 Xem ở đâu trên web? (không bắt buộc)</label><input type="text" id="gd_ref" style="width:100%" value="${E(GE.ref||"")}" placeholder="Ví dụ: mục HỌC BẰNG HÌNH ẢNH · Thí nghiệm ảo “Quan sát tế bào”"></div>
  <div class="row"><button class="btn" onclick="SEC.gdItemDo()">💾 Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`,true);SEC.gdType()};
-SEC.gdType=()=>{const t=$("gd_t").value,box=$("gd_ex"),prev=GE;GE.t=t;
- if(t==="mc"){const o=(prev.o&&prev.o.length?prev.o:["","","",""]);box.innerHTML=`<div class="fg"><label>4 đáp án – chọn ● đáp án đúng</label>${[0,1,2,3].map(i=>`<div class="row" style="margin-bottom:4px"><input type="radio" name="gd_ok" value="${i}" ${+prev.a===i?"checked":""}> <b>${AL[i]}.</b> <input type="text" id="gd_o${i}" style="flex:1" value="${E(o[i]||"")}"></div>`).join("")}</div>`}
+SEC.gdType=()=>{const t=$("gd_t").value,box=$("gd_ex"),prev=GE;GE.t=t;const qa=$("gd_q"),lab=$("gd_ql");
+ lab.textContent=t==="kw"?"Câu có chỗ trống – đặt TỪ ĐÚNG trong dấu [ ]. Ví dụ: Tế bào gồm màng, [chất tế bào] và [nhân].":t==="fill"?"Câu hỏi (dùng ___ cho chỗ trống nếu cần)":t==="match"?"Yêu cầu (ví dụ: Ghép mỗi bộ phận ở cột A với chức năng ở cột B)":"Câu hỏi";
+ if(t==="mc"||t==="multi"){const o=(prev.o&&prev.o.length?prev.o:["","","",""]),ar=Array.isArray(prev.a)?prev.a:[+prev.a||0];
+  box.innerHTML=`<div class="fg"><label>4 đáp án – ${t==="mc"?"chọn ● đáp án đúng":"tích ☑ tất cả đáp án đúng"}</label>${[0,1,2,3].map(i=>`<div class="row" style="margin-bottom:4px"><input type="${t==="mc"?"radio":"checkbox"}" name="gd_ok" value="${i}" ${ar.includes(i)?"checked":""}> <b>${AL[i]}.</b> <input type="text" id="gd_o${i}" style="flex:1" value="${E(o[i]||"")}"></div>`).join("")}</div>`}
  else if(t==="yn")box.innerHTML=`<div class="fg"><label>Đáp án đúng</label><select id="gd_a">${["Đúng","Sai"].map(x=>`<option ${prev.a===x?"selected":""}>${x}</option>`).join("")}</select></div>`;
- else box.innerHTML=`<div class="fg"><label>${t==="fill"?"Đáp án":"Gợi ý đáp án"} (học sinh chỉ xem khi bạn bật “Cho học sinh xem đáp án”)</label><textarea id="gd_a" rows="2" style="width:100%">${E(typeof prev.a==="string"?prev.a:"")}</textarea></div>`};
-SEC.gdItemDo=()=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]},t=$("gd_t").value,q=$("gd_q").value.trim();if(!q)return toast("Hãy nhập câu hỏi","err");
+ else if(t==="match"){const pr=prev.pairs&&prev.pairs.length?prev.pairs:[["",""],["",""],["",""]];
+  box.innerHTML=`<div class="fg"><label>Các cặp ghép đúng (cột A ↔ cột B). Hệ thống tự xáo cột B cho học sinh. Tối đa 6 cặp.</label>${[0,1,2,3,4,5].map(i=>`<div class="row" style="margin-bottom:4px"><b>${i+1}.</b><input type="text" id="gd_l${i}" style="flex:1" placeholder="Cột A" value="${E((pr[i]||[])[0]||"")}"><span>↔</span><input type="text" id="gd_r${i}" style="flex:1" placeholder="Cột B (đúng)" value="${E((pr[i]||[])[1]||"")}"></div>`).join("")}</div>`}
+ else if(t==="kw")box.innerHTML=`<div class="fg"><label>Từ nhiễu thêm vào danh sách từ khóa (cách nhau dấu phẩy, không bắt buộc)</label><input type="text" id="gd_bank" style="width:100%" value="${E(prev.bank||"")}" placeholder="ví dụ: lục lạp, thành tế bào"></div>`;
+ else box.innerHTML=`<div class="fg"><label>${t==="fill"?"Đáp án đúng (nhiều cách viết thì cách nhau dấu | ; để trống = không tự chấm)":"Gợi ý đáp án (chỉ giáo viên thấy, học sinh xem nếu bạn bật)"}</label><textarea id="gd_a" rows="2" style="width:100%">${E(typeof prev.a==="string"?prev.a:"")}</textarea></div>`};
+SEC.gdItemDo=()=>{const l=findLesson(V.lesson),g=gdGet(l.id)||{obj:[],items:[]},t=$("gd_t").value;let q=$("gd_q").value.trim();if(!q)return toast("Hãy nhập câu hỏi","err");
  const it={id:GE.id||gdId(),p:+$("gd_p").value,t,q,ref:$("gd_ref").value.trim()};
- if(t==="mc"){it.o=[0,1,2,3].map(i=>$("gd_o"+i).value.trim());if(it.o.filter(Boolean).length<2)return toast("Cần ít nhất 2 đáp án","err");const r=document.querySelector("input[name=gd_ok]:checked");it.a=r?+r.value:0}
+ if(t==="mc"||t==="multi"){it.o=[0,1,2,3].map(i=>$("gd_o"+i).value.trim());if(it.o.filter(Boolean).length<2)return toast("Cần ít nhất 2 đáp án","err");const rs=[...document.querySelectorAll("input[name=gd_ok]:checked")].map(x=>+x.value).filter(i=>it.o[i]);
+  if(t==="mc")it.a=rs.length?rs[0]:0;else{if(!rs.length)return toast("Hãy tích ít nhất 1 đáp án đúng","err");it.a=rs}}
+ else if(t==="match"){it.pairs=[0,1,2,3,4,5].map(i=>[$("gd_l"+i).value.trim(),$("gd_r"+i).value.trim()]).filter(x=>x[0]&&x[1]);if(it.pairs.length<2)return toast("Cần ít nhất 2 cặp ghép","err")}
+ else if(t==="kw"){const ws=[...q.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1].trim());if(!ws.length)return toast("Hãy đặt từ đúng trong dấu [ ] (ví dụ: [nhân])","err");it.q=q.replace(/\[[^\]]+\]/g,"___");it.a=ws.join(";");it.bank=$("gd_bank").value.trim()}
  else it.a=$("gd_a").value.trim();
  g.items=g.items||[];const i=g.items.findIndex(x=>x.id===it.id);if(i>=0){if(g.items[i].p===it.p)g.items[i]=it;else{g.items.splice(i,1);g.items.push(it)}}else g.items.push(it);
  g.items.sort((a,b)=>a.p-b.p);gdSet(l.id,g);closeModal();gradeRender();toast("✅ Đã lưu câu")};
@@ -226,7 +275,7 @@ SEC.gdAuto=all=>{const l=findLesson(V.lesson);
 
 /* ---------- xuất .docx ---------- */
 const W=(t,o)=>{o=o||{};return `<w:r><w:rPr>${o.b?"<w:b/>":""}${o.i?"<w:i/>":""}${o.c?`<w:color w:val="${o.c}"/>`:""}<w:sz w:val="${o.sz||24}"/><w:szCs w:val="${o.sz||24}"/></w:rPr><w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`};
-const WP=(inner,o)=>{o=o||{};return `<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}${o.bd?`<w:pBdr><w:left w:val="single" w:sz="36" w:space="6" w:color="${o.bd}"/></w:pBdr>`:""}${o.shd?`<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>`:""}${o.tab?`<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9900"/></w:tabs>`:""}<w:spacing w:before="${o.bf||0}" w:after="${o.af==null?80:o.af}"${o.line?` w:line="${o.line}" w:lineRule="exact"`:""}/>${o.ind?`<w:ind w:left="${o.ind}"/>`:""}${o.jc?`<w:jc w:val="${o.jc}"/>`:""}</w:pPr>${inner}</w:p>`};
+const WP=(inner,o)=>{o=o||{};return `<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}${o.bd?`<w:pBdr><w:left w:val="single" w:sz="36" w:space="6" w:color="${o.bd}"/></w:pBdr>`:""}${o.shd?`<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>`:""}${o.tab?`<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9900"/></w:tabs>`:o.t2?`<w:tabs><w:tab w:val="left" w:pos="5400"/></w:tabs>`:""}<w:spacing w:before="${o.bf||0}" w:after="${o.af==null?80:o.af}"${o.line?` w:line="${o.line}" w:lineRule="exact"`:""}/>${o.ind?`<w:ind w:left="${o.ind}"/>`:""}${o.jc?`<w:jc w:val="${o.jc}"/>`:""}</w:pPr>${inner}</w:p>`};
 const dotLine=()=>WP(`<w:r><w:tab/></w:r>`,{tab:1,af:0,line:420});
 function gdDocBody(l,withAns){const g=gdGet(l.id)||{obj:[],items:[]};let x="",n=0;
  x+=WP(W("PHIẾU HƯỚNG DẪN TỰ HỌC",{b:1,sz:32,c:"166534"}),{jc:"center",af:40});
@@ -241,9 +290,14 @@ function gdDocBody(l,withAns){const g=gdGet(l.id)||{obj:[],items:[]};let x="",n=
   its.forEach(it=>{n++;const q=it.q.replace(/_{3,}/g,"……………………");
    x+=WP(W(`Câu ${n}. `,{b:1})+W(q),{keep:1,af:40});
    if(it.ref)x+=WP(W("→ Xem: "+it.ref,{i:1,sz:21,c:"0369a1"}),{ind:300,af:40,keep:1});
-   if(it.t==="mc"){const o=(it.o||[]).map((t,i)=>t?`${AL[i]}. ${t}`:"").filter(Boolean),long=o.some(t=>t.length>30);
+   if(it.t==="mc"||it.t==="multi"){const o=(it.o||[]).map((t,i)=>t?`${it.t==="multi"?"☐ ":""}${AL[i]}. ${t}`:"").filter(Boolean),long=it.t==="multi"||o.some(t=>t.length>30);
+    if(it.t==="multi")x+=WP(W("(Tích vào tất cả đáp án đúng)",{i:1,sz:21,c:"475569"}),{ind:400,af:20,keep:1});
     if(long)o.forEach(t=>{x+=WP(W(t),{ind:400,af:20})});else x+=WP(W(o.join("          ")),{ind:400,af:60})}
    else if(it.t==="yn")x+=WP(W("☐ Đúng            ☐ Sai"),{ind:400,af:60});
+   else if(it.t==="match"){const sh=gdShuf(it);x+=WP(W("Cột A",{b:1,sz:22})+`<w:r><w:tab/></w:r>`+W("Cột B",{b:1,sz:22}),{t2:1,ind:300,af:20,keep:1});
+    (it.pairs||[]).forEach((pr,i)=>{x+=WP(W(`${i+1}. ${pr[0]}`)+`<w:r><w:tab/></w:r>`+W(`${AL[i]}. ${it.pairs[sh[i]][1]}`),{t2:1,ind:300,af:40})});
+    x+=WP(W("Ghép: "+(it.pairs||[]).map((_,i)=>`${i+1} – ____`).join("    ")),{ind:300,af:60})}
+   else if(it.t==="kw"){x+=WP(W("Từ khóa gợi ý:  ",{b:1,sz:22,c:"5b21b6"})+W(gdBank(it).join("   |   "),{sz:22}),{shd:"EAE3FB",ind:300,af:60})}
    else if(it.t==="fill")x+=dotLine();
    else{x+=dotLine();x+=dotLine();x+=dotLine()}
    if(withAns){const at=gdAnswerText(it);if(at)x+=WP(W("Đáp án: ",{b:1,c:"b91c1c",sz:21})+W(at,{c:"b91c1c",sz:21}),{ind:400,af:60})}})});
