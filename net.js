@@ -25,7 +25,7 @@ N.ready=(async()=>{let loc=LS.get("kh_net_cfg",null),rem=null;
  try{const r=await fetch("net-config.json?"+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.app==="khtn-net")rem=j}}catch(e){}
  N.cfg=(loc&&(!rem||(loc.savedAt||0)>=(rem.savedAt||0)))?loc:(rem||loc||null);
  if(N.cfg&&!N.cfg.savedAt)N.cfg.savedAt=0;
- if(N.on()){startTrack();setInterval(()=>N.flush(),30000)}
+ if(N.on()){startTrack();setInterval(()=>N.flush(),30000);const s=stu();if(s&&s.name)N.visit(s.code?'code':'name')}
  return N.cfg})();
 
 /* ---------- gọi máy chủ ---------- */
@@ -57,12 +57,16 @@ function pushSeg(force){if(!seg)return null;const s=seg;seg=null;if(s.mode==="ex
  if(s.wall<5&&!force)return s;if(s.wall>=1||s.act>=1)N.ev({ev:"time",mode:s.mode,lesson:s.lesson,sec:s.sec,act:s.act,wall:s.wall,hid:s.hid});return s}
 function tick(){const c=ctxNow(),now=Date.now();
  if(!same(seg,c)){pushSeg();seg=c?{...c,act:0,wall:0,hid:0}:null}
- if(seg&&!document.hidden){seg.wall++;if(now-lastAct<45000)seg.act++;if(seg.wall>=120){const k={...seg};pushSeg();seg={...k,act:0,wall:0,hid:0}}}}
+ if(seg&&!document.hidden){seg.wall++;if(now-lastAct<45000){seg.act++;try{sessionStorage.setItem('kh_vs',String(now))}catch(e){}}if(seg.wall>=120){const k={...seg};pushSeg();seg={...k,act:0,wall:0,hid:0}}}}
 function startTrack(){if(tickT)return;tickT=setInterval(tick,1000);
  const touch=()=>{lastAct=Date.now()};["pointerdown","keydown","scroll","touchstart","input"].forEach(e=>addEventListener(e,touch,{passive:true,capture:true}));
  document.addEventListener("visibilitychange",()=>{if(document.hidden){if(seg)seg.hid++;pushSeg();N.flush(true)}});
  addEventListener("pagehide",()=>{pushSeg();N.flush(true)})}
 N.endSeg=()=>pushSeg(true);
+/* mỗi lượt vào học (đăng nhập, hoặc mở lại trang sau ≥ 30 phút không hoạt động) được ghi một lần */
+N.visit=(via,force)=>{const now=Date.now();let last=0;try{last=+sessionStorage.getItem("kh_vs")||0}catch(e){}
+ if(!force&&last&&now-last<1800000)return;try{sessionStorage.setItem("kh_vs",String(now))}catch(e){}
+ N.ev({ev:"visit",mode:"login",info:JSON.stringify({via})});N.flush()};
 
 /* ---------- móc từ web chính ---------- */
 let lastQ=0;
@@ -97,7 +101,7 @@ N.login=async()=>{const code=G("ncode").value.trim().toUpperCase(),pw=G("npw").v
  try{const r=await N.post("login",{code,pw},false);
   if(!r||!r.ok){er.textContent=errTxt(r&&r.error);b.disabled=false;b.textContent="Vào học 🚀";return}
   student={name:r.name,class:r.cls||"—",code:r.code,token:r.token,verified:true};store.set("kh_student",student);
-  G("gate").classList.add("hidden");render();toast("✅ Xin chào "+r.name+"!")}
+  G("gate").classList.add("hidden");N.visit("code",true);render();toast("✅ Xin chào "+r.name+"!")}
  catch(e){er.textContent="Không kết nối được máy chủ. Con kiểm tra mạng rồi thử lại nhé.";b.disabled=false;b.textContent="Vào học 🚀"}};
 N.pwForm=()=>{modal(`<h3>🔑 Đổi mật khẩu</h3><input type="password" id="pw1" placeholder="Mật khẩu mới (ít nhất 4 ký tự)" style="width:100%;padding:10px;margin:8px 0"><input type="password" id="pw2" placeholder="Nhập lại mật khẩu mới" style="width:100%;padding:10px"><div id="pwm" class="bad2" style="min-height:22px"></div><div class="row"><button class="btn" onclick="NET.pwDo()">Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
 N.pwDo=async()=>{const a=G("pw1").value,b=G("pw2").value,m=G("pwm");if(a.length<4)return m.textContent="Mật khẩu cần ít nhất 4 ký tự.";if(a!==b)return m.textContent="Hai mật khẩu chưa giống nhau.";
@@ -207,9 +211,9 @@ function tabRep(){G("nadm").innerHTML=`<div class="fb info">Báo cáo tổng h�
 N.repLoad=async()=>{if(!need())return;G("rp_box").innerHTML=`<div class="muted">Đang tổng hợp…</div>`;try{const r=await N.post("report",{},true);if(!r||!r.ok){G("rp_box").innerHTML=`<div class="fb bad">${esc(errTxt(r&&r.error))}</div>`;return}AS.rep=r;N.repDraw()}catch(e){G("rp_box").innerHTML=`<div class="fb bad">Không kết nối được máy chủ.</div>`}};
 N.repDraw=()=>{const r=AS.rep;if(!r)return;const cl=[...new Set(r.rows.map(x=>x[1]))].sort(),sel=G("rp_cls");if(sel&&sel.options.length<=1){cl.forEach(c=>{const o=document.createElement("option");o.textContent=c;sel.append(o)});sel.value=AS.repCls||""}
  const L=r.rows.filter(x=>!AS.repCls||x[1]===AS.repCls),col={"Tin cậy":"#15803d","Cần xem lại":"#b45309","Nghi vấn":"#b91c1c"};
- const sum=["Tin cậy","Cần xem lại","Nghi vấn"].map(k=>`<span style="color:${col[k]};font-weight:700">${k}: ${L.filter(x=>x[12]===k).length}</span>`).join(" · ");
- G("rp_box").innerHTML=`<div style="margin:6px 0">${L.length} học sinh · ${sum} <span class="muted">· cập nhật ${ts(r.at)}</span></div><div style="overflow:auto;max-height:520px"><table class="t"><tr>${r.head.map((h,i)=>`<th class="${i>=3&&i<=11?"n":""}">${esc(h)}</th>`).join("")}</tr>${L.map(x=>`<tr>${x.map((v,i)=>`<td class="${i>=3&&i<=11?"n":""}" ${i===12?`style="color:${col[v]||"inherit"};font-weight:700"`:""}>${esc(v)}</td>`).join("")}</tr>`).join("")}</table></div>`};
-N.repXlsx=()=>{const r=AS.rep;if(!r)return toast("Hãy cập nhật báo cáo trước","err");const L=r.rows.filter(x=>!AS.repCls||x[1]===AS.repCls);download(buildWorkbook([{name:"BaoCao",head:r.head,rows:L,widths:[26,8,12,10,12,12,14,12,12,10,10,14,14,60]}],[["Hướng dẫn"],["Báo cáo thời lượng học, ôn tập, kết quả và độ tin cậy từng học sinh."]]),`Bao-cao-hoc-tap-${new Date().toISOString().slice(0,10)}.xlsx`)};
+ const sum=["Tin cậy","Cần xem lại","Nghi vấn"].map(k=>`<span style="color:${col[k]};font-weight:700">${k}: ${L.filter(x=>x[15]===k).length}</span>`).join(" · ");
+ G("rp_box").innerHTML=`<div style="margin:6px 0">${L.length} học sinh · ${sum} <span class="muted">· cập nhật ${ts(r.at)}</span></div><div style="overflow:auto;max-height:520px"><table class="t"><tr>${r.head.map((h,i)=>`<th class="${(i>=3&&i<=4)||(i>=6&&i<=14)?"n":""}">${esc(h)}</th>`).join("")}</tr>${L.map(x=>`<tr>${x.map((v,i)=>`<td class="${(i>=3&&i<=4)||(i>=6&&i<=14)?"n":""}" ${i===15?`style="color:${col[v]||"inherit"};font-weight:700"`:""}>${esc(v)}</td>`).join("")}</tr>`).join("")}</table></div>`};
+N.repXlsx=()=>{const r=AS.rep;if(!r)return toast("Hãy cập nhật báo cáo trước","err");const L=r.rows.filter(x=>!AS.repCls||x[1]===AS.repCls);download(buildWorkbook([{name:"BaoCao",head:r.head,rows:L,widths:[26,8,12,10,12,18,10,12,12,14,12,12,10,10,14,14,60]}],[["Hướng dẫn"],["Báo cáo thời lượng học, ôn tập, kết quả và độ tin cậy từng học sinh."]]),`Bao-cao-hoc-tap-${new Date().toISOString().slice(0,10)}.xlsx`)};
 
 /* --- 4. Thi online (danh sách + kết quả) --- */
 function tabExam(){G("nadm").innerHTML=`<div class="fb info">Bài thi online được tạo từ <b>📝 RA ĐỀ KIỂM TRA</b> (sau khi chọn câu, bấm <b>🌐 XUẤT BÀI THI ONLINE</b>). Học sinh phải đăng nhập bằng mã code; bài được chấm tại máy chủ. Mỗi lần học sinh rời màn hình được ghi lại; quá số lần cho phép thì bài tự đóng và ghi chú “vi phạm quy chế thi”.</div>

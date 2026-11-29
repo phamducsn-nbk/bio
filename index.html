@@ -392,7 +392,7 @@ function stuForm(){if(window.NET&&NET.on())return NET.gate();const g=$("gate");g
  <div class="row" style="justify-content:center;margin-top:10px"><button class="btn" onclick="saveStu()" style="font-size:18px;padding:11px 26px">Vào học 🚀</button><button class="btn sec" onclick="skipStu()">Bỏ qua</button></div>
  <div class="muted" style="margin-top:14px;font-size:14px">Giao diện: ${VM.map(([k,i,n])=>`<button class="btn sec sm" data-vm="${k}" style="margin:2px">${i} ${n}</button>`).join("")}</div>
  <div style="margin-top:12px"><a href="#" onclick="event.preventDefault();askAdmin()" style="color:var(--mut);font-size:13px">🔐 Quản trị</a></div></div>`;applyView()}
-function saveStu(){let n=$("sn").value.trim(),c=$("sc").value.trim().toUpperCase();if(!n)return toast("Con hãy nhập họ và tên nhé","err");student={name:n,class:c||"—"};store.set("kh_student",student);$("gate").classList.add("hidden");render()}
+function saveStu(){let n=$("sn").value.trim(),c=$("sc").value.trim().toUpperCase();if(!n)return toast("Con hãy nhập họ và tên nhé","err");student={name:n,class:c||"—"};store.set("kh_student",student);$("gate").classList.add("hidden");if(window.NET)NET.visit("name",true);render()}
 function skipStu(){try{sessionStorage.setItem("kh_skip","1")}catch(e){}$("gate").classList.add("hidden")}
 
 /* ---------- điều hướng ---------- */
