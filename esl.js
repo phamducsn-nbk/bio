@@ -17,6 +17,7 @@
 .chip{display:inline-flex;align-items:center;gap:4px;border:2px solid #86efac;background:#fff;border-radius:999px;padding:7px 14px;font-weight:800;cursor:pointer;font-size:15px;color:#14281d;min-height:38px}.chip.sel{background:#15803d;color:#fff;border-color:#15803d}.chip.used{opacity:.4}.chip:disabled{opacity:.55;cursor:default}
 .efb{padding:10px 12px;border-radius:12px;margin-top:8px;font-size:15px;line-height:1.5}.efb.good{background:#dcfce7;color:#14532d}.efb.hint{background:#fef9c3;color:#713f12}
 .ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.gcard{border-radius:16px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center}.gic{font-size:40px}.gn{font-weight:900;font-size:15px}.gv{font-size:13px;color:#4b5f54}.gs{font-size:12.5px;color:#374151}.gcard .btn{margin-top:6px;width:100%}
+.gbar{background:#fff;border:2px solid var(--bd,#d3e5d8);border-radius:14px;padding:8px 10px;margin-bottom:10px}.gbt{font-weight:800;font-size:14px;margin-bottom:6px;color:#0a7a4a}.gchips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gchip{flex:0 0 auto;display:flex;align-items:center;gap:6px;border:2px solid transparent;background:var(--c,#eef);border-radius:12px;padding:8px 12px;cursor:pointer;font-weight:800;font-size:14px;min-height:44px;white-space:nowrap}.gchip .ci{font-size:20px}.gchip .cs{font-size:12px;font-weight:700;background:rgba(255,255,255,.7);border-radius:8px;padding:1px 6px}.gchip .cs.new{color:#0a7a4a}.gchip.on{border-color:#0a7a4a;box-shadow:0 0 0 2px #0a7a4a33;transform:translateY(-1px)}.gchip:disabled{opacity:.45;cursor:not-allowed}
 .gh{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}.gtop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:16px}
 .gq{text-align:center;padding:10px}.gimg{max-width:260px;width:80%;max-height:200px;object-fit:cover;border-radius:14px;margin:0 auto;display:block}.gclue{font-size:21px;font-weight:800;margin:10px 0}.gmask{letter-spacing:4px;font-size:28px;color:#0284c7}.gdash{font-size:24px;letter-spacing:3px;margin:8px 0;color:#6b7280}
 .gtxt{border:2px solid #86efac;border-radius:10px;padding:10px 12px;font-size:18px;min-width:200px;max-width:100%}.gres{text-align:center;padding:20px 10px}.gstars{font-size:46px}.gsc{font-size:30px;font-weight:900;color:var(--ep);margin:6px 0}
@@ -223,26 +224,32 @@ E.exPick=(id,o)=>{const s=DATA.sents.find(z=>z.id===id),ws=lw(S.lid),cz=cloze(s.
 
 /* ---------- 3. LET'S PLAY (thư viện game) ---------- */
 function playHTML(l){const ws=lw(l.id);if(!ws.length)return empty("Bài này chưa có từ khóa nên chưa có trò chơi.");
+ if(S.game&&S.tab==="play")return `<div id="gbar" class="gbar">${barHTML(l)}</div><div id="gbox" class="gbox"></div>`;
  if(S.game)return `<div id="gbox" class="gbox"></div>`;
  const gs=gamesOf(l.id),rc=rec(l.id);
  if(!gs.length)return empty("Giáo viên chưa chọn trò chơi cho bài này.");
  return `<div class="ggrid">${gs.map((g,i)=>{const d=GAMEDEF[g.type],st=rc.games[g.type],lim=g.cfg.plays>0&&st&&st.plays>=g.cfg.plays&&!isTeacher();
   return `<div class="gcard" style="background:${d.col}"><div class="gic">${d.icon}</div><div class="gn">${d.name}</div><div class="gv">${d.vn}</div>${st?`<div class="gs">⭐ Cao nhất: <b>${st.best}/${st.max}</b> · ${st.plays} lần chơi</div>`:`<div class="gs">Chưa chơi</div>`}${g.cfg.plays>0?`<div class="gs">Số lượt: ${st?st.plays:0}/${g.cfg.plays}</div>`:""}<button class="btn" ${lim?"disabled":""} onclick="ESL.play(${i})">${lim?"Hết lượt":"▶ Chơi"}</button></div>`}).join("")}</div>`}
-E.play=i=>{S.game={idx:i};draw()};
+function barHTML(l){const gs=gamesOf(l.id),rc=rec(l.id),cur=S.game?S.game.idx:-2,ct=S.game&&S.game.type;
+ return `<div class="gbt">🎮 Chọn trò chơi khác:</div><div class="gchips">${gs.map((g,i)=>{const d=GAMEDEF[g.type],st=rc.games[g.type],lim=g.cfg.plays>0&&st&&st.plays>=g.cfg.plays&&!isTeacher(),on=i===cur||(cur<0&&ct===g.type);
+  return `<button class="gchip ${on?"on":""}" style="--c:${d.col}" ${lim?"disabled":""} onclick="ESL.play(${i})" title="${esc(d.vn||"")}"><span class="ci">${d.icon}</span><span class="cn">${d.name}</span>${st?`<span class="cs">⭐${st.best}/${st.max}</span>`:`<span class="cs new">mới</span>`}</button>`}).join("")}</div>`}
+E.barUpd=()=>{const b=G("gbar"),l=findLesson(S.lid);if(b&&l)b.innerHTML=barHTML(l)};
+E.next=()=>{const gs=gamesOf(S.lid),i=S.game&&S.game.idx>=0?S.game.idx:-1;if(gs.length>1)E.play((i+1)%gs.length)};
+E.play=i=>{S.game={idx:i};draw();const b=G("gbar");if(b)b.scrollIntoView({block:"nearest",behavior:"smooth"})};
 E.playType=t=>{S.tab="play";S.game={idx:-1,type:t};draw()};
 E.quit=()=>{stopSound();S.game=null;draw()};
 function gameStart(i){const l=findLesson(S.lid),gs=gamesOf(l.id),g=i>=0?gs[i]:(S.game&&S.game.type?{type:S.game.type,cfg:S.game.type==="quiz"?Object.assign({},gcfgDefault("quiz"),{n:5},DATA.cfg.quiz||{}):gcfgDefault(S.game.type)}:null),box=G("gbox");if(!g||!box){S.game=null;return draw()}
  const all=lw(l.id),sel=g.cfg.words&&g.cfg.words.length?all.filter(w=>g.cfg.words.includes(w.id)):all,words=sel.length?sel:all;
  const d=GAMEDEF[g.type];
- box.innerHTML=`<div class="gh">${S.tab==="qz"?"":`<button class="btn sm sec" onclick="ESL.quit()">⬅ Chọn game khác</button>`}<b>${S.tab==="qz"?"❓ QUIZ – Câu hỏi trắc nghiệm":d.icon+" "+d.name}</b></div><div id="gin"></div>`;
+ box.innerHTML=`<div class="gh">${S.tab==="qz"?"":`<button class="btn sm sec" onclick="ESL.quit()">☰ Tất cả trò chơi</button>`}<b>${S.tab==="qz"?"❓ QUIZ – Câu hỏi trắc nghiệm":d.icon+" "+d.name}</b></div><div id="gin"></div>`;
  const inner=G("gin");
  const ctx={lesson:l,words,all,cfg:g.cfg,type:g.type,pts:num(g.cfg.pts,10,1,100),
-  finish(score,max,note){upd(l.id,r=>{const o=r.games[g.type]||(r.games[g.type]={best:0,max:0,plays:0,last:0,lastMax:0});o.plays++;o.last=score;o.lastMax=max;if(!o.max||score/Math.max(1,max)>=o.best/Math.max(1,o.max)){o.best=score;o.max=max}o.at=Date.now()});E.headUpd();resultScreen(inner,ctx,score,max,note)},
+  finish(score,max,note){upd(l.id,r=>{const o=r.games[g.type]||(r.games[g.type]={best:0,max:0,plays:0,last:0,lastMax:0});o.plays++;o.last=score;o.lastMax=max;if(!o.max||score/Math.max(1,max)>=o.best/Math.max(1,o.max)){o.best=score;o.max=max}o.at=Date.now()});E.headUpd();E.barUpd();resultScreen(inner,ctx,score,max,note)},
   again(){gameStart(i)}};
  const fn=GAMES[g.type];if(!fn){inner.innerHTML=`<div class="empty">Trò chơi này chưa sẵn sàng.</div>`;return}
  try{fn(inner,ctx)}catch(e){console.error(e);inner.innerHTML=`<div class="empty">Có lỗi khi mở trò chơi. Con thử trò khác nhé.</div>`}}
 function resultScreen(box,ctx,score,max,note){const p=max?score/max:0,st=p>=.9?3:p>=.6?2:p>=.3?1:0;
- box.innerHTML=`<div class="gres"><div class="gstars">${"⭐".repeat(st)}${"☆".repeat(3-st)}</div><h3>${p>=.9?"Tuyệt vời! 🎉":p>=.6?"Làm tốt lắm! 👏":p>=.3?"Cố gắng tốt! 💪":"Chưa sao đâu, thử lại nhé! 🌱"}</h3><div class="gsc">${score} / ${max} điểm</div>${note?`<p class="muted">${note}</p>`:""}<div class="row" style="justify-content:center"><button class="btn" onclick="ESL.again()">🔁 Chơi lại</button>${S.tab==="qz"?"":`<button class="btn sec" onclick="ESL.quit()">⬅ Chọn game khác</button>`}</div></div>`;
+ box.innerHTML=`<div class="gres"><div class="gstars">${"⭐".repeat(st)}${"☆".repeat(3-st)}</div><h3>${p>=.9?"Tuyệt vời! 🎉":p>=.6?"Làm tốt lắm! 👏":p>=.3?"Cố gắng tốt! 💪":"Chưa sao đâu, thử lại nhé! 🌱"}</h3><div class="gsc">${score} / ${max} điểm</div>${note?`<p class="muted">${note}</p>`:""}<div class="row" style="justify-content:center"><button class="btn" onclick="ESL.again()">🔁 Chơi lại</button>${S.tab==="qz"||gamesOf(S.lid).length<2?"":`<button class="btn blue" onclick="ESL.next()">▶ Chơi trò tiếp theo</button>`}${S.tab==="qz"?"":`<button class="btn sec" onclick="ESL.quit()">☰ Tất cả trò chơi</button>`}</div></div>`;
  E.again=()=>ctx.again()}
 E.gameStart=gameStart;
 
@@ -526,7 +533,7 @@ GAMES.pairs=function(box,ctx){const list=pick(prs(ctx.lesson.id).filter(p=>p.l&&
    ===================================================================== */
 const AS={g:null,lesson:null,tab:"v",all:false,rep:"student",repClass:"",repQ:"",repTest:false};
 E.AS=AS;
-const ATABS=[["i","📥 Nhập nhanh"],["v","📚 Từ khóa"],["s","💬 Mẫu câu"],["l","🎧 Nghe & điền từ"],["g","🎮 Trò chơi"],["x","🧩 Câu hỏi & game"],["p","👁 Xem trước"],["r","📊 Báo cáo"],["d","💾 Dữ liệu"]];
+const ATABS=[["i","📥 Nhập nhanh"],["v","📚 Từ khóa"],["s","💬 Mẫu câu"],["l","🎧 Nghe & điền từ"],["g","🎮 Trò chơi"],["x","🧩 Câu hỏi & game"],["p","👁 Xem trước"],["r","📊 Báo cáo"],["t","📈 Thống kê ESL"],["d","💾 Dữ liệu"]];
 const lessonOpts=()=>chaptersOf(AS.g).map(c=>`<optgroup label="${esc(c.name)}">${c.lessons.map(l=>`<option value="${l.id}" ${l.id===AS.lesson?"selected":""}>Bài ${l.no}. ${esc(l.name)} (${lw(l.id).filter(w=>!w.rev).length} từ)</option>`).join("")}</optgroup>`).join("");
 E.admin=function(){E.preview=false;
  if(!loaded){G("main").innerHTML=`<div class="card"><div class="empty">⏳ Đang tải dữ liệu ESL…</div></div>`;E.ready.then(()=>{if(V.name==="adm"&&V.adm==="esl")E.admin()});return}
@@ -537,9 +544,37 @@ E.admin=function(){E.preview=false;
  G("main").innerHTML=`<div class="card esl"><h2>🔤 SCIENCE ESL – Quản lý nội dung</h2>${dirty?`<div class="efb hint" style="margin-bottom:8px">⚠ Nội dung ESL có thay đổi CHƯA xuất bản. Vào tab <b>💾 Dữ liệu</b> → “Tải esl-data.json” rồi tải lên GitHub cùng thư mục với index.html.</div>`:""}
  <div class="row" style="margin-bottom:10px">${gradeSeg(AS.g,"ESL.pickGrade")}${showSel?`<select id="esLs" onchange="ESL.pickLesson(this.value)" style="min-width:230px;max-width:100%"><option value="">— Chọn bài học —</option>${lessonOpts()}</select><button class="btn sec sm" ${adjL(-1)?`onclick="ESL.admNav(-1)"`:"disabled"}>◀ BÀI TRƯỚC ĐÓ</button><button class="btn sm" ${adjL(1)?`onclick="ESL.admNav(1)"`:"disabled"}>BÀI TIẾP THEO ▶</button>`:""}</div>
  <div class="tabs" style="margin-bottom:10px">${ATABS.map(([k,n])=>`<button class="${AS.tab===k?"on":""}" onclick="ESL.admTab('${k}')">${n}</button>`).join("")}</div>
- <div id="eadm">${tabNeedsLesson&&!l?`<div class="empty">Hãy chọn lớp và bài học ở trên để soạn nội dung ESL.</div>`:AS.tab==="i"?importAdm(l):AS.tab==="x"?itemsAdm(l):AS.tab==="v"?vocabAdm(l):AS.tab==="s"?sentAdm(l):AS.tab==="g"?gameAdm(l):AS.tab==="l"?listenAdm(l):AS.tab==="p"?`<div id="eslpv"></div>`:AS.tab==="r"?reportAdm():dataAdm()}</div></div>`;
+ <div id="eadm">${tabNeedsLesson&&!l?`<div class="empty">Hãy chọn lớp và bài học ở trên để soạn nội dung ESL.</div>`:AS.tab==="i"?importAdm(l):AS.tab==="x"?itemsAdm(l):AS.tab==="v"?vocabAdm(l):AS.tab==="s"?sentAdm(l):AS.tab==="g"?gameAdm(l):AS.tab==="l"?listenAdm(l):AS.tab==="p"?`<div id="eslpv"></div>`:AS.tab==="r"?reportAdm():AS.tab==="t"?statAdm():dataAdm()}</div></div>`;
  if(AS.tab==="p"&&l){E.lesson(l,G("eslpv"),true)}
  if(AS.tab==="l"&&l)lsBindTokens()};
+
+/* ---------- THỐNG KÊ NỘI DUNG ESL ---------- */
+const ITY=[["scramble","Sắp xếp câu"],["fill","Điền từ"],["tf","Đúng/Sai"],["odd","Chọn từ khác loại"],["fix","Sửa lỗi sai"]];
+const blanksOf=c=>c&&c.text?(String(c.text).match(/\[[^\]]+\]/g)||[]).length:0;
+function eslStats(){const R=[],T={les:0,w:0,s:0,listen:0,blanks:0,quiz:0,qbank:0,items:0,pairs:0,games:0,gAuto:0};T.it={};ITY.forEach(([k])=>T.it[k]=0);T.g={};GPLAY.forEach(t=>T.g[t]=0);
+ GR.forEach(([g])=>{let all=[];try{all=chaptersOf(g).flatMap(c=>c.lessons.map(l=>({c,l})))}catch(e){}
+  all.forEach(({c,l})=>{const id=l.id,w=lw(id).length,s=ls(id).length,li=DATA.listen[id],bl=blanksOf(li),qz=(DATA.quiz[id]||"").split(/\r?\n/).filter(x=>x.trim()).length,its0=DATA.items[id]||[],qb=its0.filter(x=>x.src==="q").length,pr=prs(id).length,gm=gamesOf(id),auto=!!(gm[0]&&gm[0].auto);
+   const itc={};ITY.forEach(([k])=>itc[k]=its(id,k).length);const designed=!!(w||s||bl||qz||its0.length||pr||(Array.isArray(DATA.games[id])&&DATA.games[id].length));
+   if(!designed)return;const gc={};GPLAY.forEach(t=>gc[t]=0);gm.forEach(x=>{if(gc[x.type]!=null)gc[x.type]++});
+   const itn=its0.length;
+   R.push({g,gn:gName(g),ch:c.name,no:l.no,name:l.name,w,s,listen:li&&li.text?1:0,bl,qz,qb,itn,itc,pr,gc,gn2:gm.length,auto});
+   T.les++;T.w+=w;T.s+=s;T.listen+=li&&li.text?1:0;T.blanks+=bl;T.quiz+=qz;T.qbank+=qb;T.items+=itn;T.pairs+=pr;T.games+=gm.length;if(auto)T.gAuto++;
+   ITY.forEach(([k])=>T.it[k]+=itc[k]);GPLAY.forEach(t=>T.g[t]+=gc[t])})});
+ return{R,T}}
+E.stats=eslStats;
+function statAdm(){const{R,T}=eslStats();const card=(n,l,ic)=>`<div class="stat" style="flex:1;min-width:130px;background:#f2faf5;border:2px solid #d3e5d8;border-radius:12px;padding:10px;text-align:center"><div style="font-size:22px">${ic}</div><div style="font-size:26px;font-weight:900;color:#0a7a4a">${n}</div><div class="muted" style="font-size:13px">${l}</div></div>`;
+ const byG=GR.map(([g])=>{const r=R.filter(x=>x.g===g);return r.length?`<tr><td><b>${esc(gName(g))}</b></td><td>${r.length}</td><td>${r.reduce((a,x)=>a+x.w,0)}</td><td>${r.reduce((a,x)=>a+x.s,0)}</td><td>${r.reduce((a,x)=>a+x.listen,0)}</td><td>${r.reduce((a,x)=>a+x.qz,0)}</td><td>${r.reduce((a,x)=>a+x.itn,0)}</td><td>${r.reduce((a,x)=>a+x.gn2,0)}</td></tr>`:""}).join("");
+ return `<div class="card"><h3 style="margin-top:0">📈 Thống kê toàn bộ nội dung ESL</h3><p class="muted">Tính trực tiếp từ dữ liệu ESL hiện có trên web (cả các lớp). Bài chỉ tính là "đã thiết kế" khi có ít nhất 1 nội dung.</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${card(T.les,"bài đã thiết kế","📘")}${card(T.w,"từ mới","📚")}${card(T.s,"mẫu câu luyện tập","💬")}${card(T.listen,"bài nghe & điền ("+T.blanks+" chỗ trống)","🎧")}${card(T.quiz,"câu quiz cuối bài (gõ trực tiếp)","📝")}${card(T.qbank,"câu hỏi trắc nghiệm trong ngân hàng","🧩")}${card(T.items,"câu hỏi luyện tập (items)","✏️")}${card(T.pairs,"cặp ghép","🔗")}${card(T.games,"lượt trò chơi được bật"+(T.gAuto?" ("+T.gAuto+" bài dùng mặc định tự động)":""),"🎮")}</div>
+ <h4>🎮 Số trò chơi theo loại</h4><table class="tbl"><tr>${GPLAY.map(t=>`<th>${GAMEDEF[t].name}</th>`).join("")}</tr><tr>${GPLAY.map(t=>`<td><b>${T.g[t]}</b></td>`).join("")}</tr></table>
+ <h4>✏️ Câu hỏi luyện tập theo dạng</h4><table class="tbl"><tr>${ITY.map(x=>`<th>${x[1]}</th>`).join("")}</tr><tr>${ITY.map(x=>`<td><b>${T.it[x[0]]}</b></td>`).join("")}</tr></table><p class="muted">Một câu có thể dùng cho nhiều dạng nên tổng các dạng có thể lớn hơn số câu.</p>
+ <h4>🏫 Theo khối lớp</h4><div style="overflow:auto"><table class="tbl"><tr><th>Lớp</th><th>Bài</th><th>Từ mới</th><th>Mẫu câu</th><th>Bài nghe</th><th>Quiz</th><th>Câu luyện tập</th><th>Trò chơi</th></tr>${byG||`<tr><td colspan="8">Chưa có nội dung</td></tr>`}</table></div>
+ <h4>📋 Chi tiết từng bài</h4><div style="overflow:auto;max-height:420px"><table class="tbl"><tr><th>Lớp</th><th>Bài</th><th>Từ</th><th>Câu</th><th>Nghe</th><th>Quiz</th><th>Luyện tập</th><th>Ghép</th><th>Game</th></tr>${R.map(x=>`<tr><td>${esc(x.gn)}</td><td>Bài ${esc(String(x.no))}. ${esc(x.name)}</td><td>${x.w}</td><td>${x.s}</td><td>${x.listen?x.bl+" ô":"–"}</td><td>${x.qz}</td><td>${x.itn}</td><td>${x.pr}</td><td>${x.gn2}${x.auto?"*":""}</td></tr>`).join("")}</table></div><p class="muted">* = trò chơi mặc định tự động.</p>
+ <button class="btn" onclick="ESL.statXlsx()">⬇ Xuất thống kê ra Excel</button></div>`}
+E.statXlsx=()=>{const{R,T}=eslStats();const gh=GPLAY.map(t=>GAMEDEF[t].name),ih=ITY.map(x=>x[1]);
+ const sum=[["Số bài đã thiết kế",T.les],["Từ mới",T.w],["Mẫu câu",T.s],["Bài nghe & điền",T.listen],["Chỗ trống bài nghe",T.blanks],["Câu quiz cuối bài",T.quiz],["Câu trắc nghiệm ngân hàng",T.qbank],["Câu luyện tập (items)",T.items],["Cặp ghép",T.pairs],["Tổng lượt trò chơi",T.games],...GPLAY.map(t=>["Trò chơi: "+GAMEDEF[t].name,T.g[t]]),...ITY.map(x=>["Dạng luyện tập: "+x[1],T.it[x[0]]])];
+ const det=R.map(x=>[x.gn,x.no,x.name,x.w,x.s,x.bl,x.qz,x.qb,x.itn,...ITY.map(([k])=>x.itc[k]),x.pr,x.gn2,...GPLAY.map(t=>x.gc[t])]);
+ download(buildWorkbook([{name:"Tong hop",head:["Chỉ tiêu","Số lượng"],rows:sum,widths:[40,12]},{name:"Chi tiet bai",head:["Lớp","Bài","Tên bài","Từ mới","Mẫu câu","Ô trống nghe","Quiz cuối bài","Trắc nghiệm NH","Câu luyện tập",...ih,"Cặp ghép","Số game",...gh],rows:det,widths:[10,6,34,8,8,10,10,12,12,...ih.map(()=>12),10,8,...gh.map(()=>10)]}]),`Thong-ke-ESL-${new Date().toISOString().slice(0,10)}.xlsx`);toast("✅ Đã xuất thống kê ESL")};
 E.pickGrade=g=>{AS.g=g;AS.lesson=null;E.admin()};
 const adjL=d=>{const a=chaptersOf(AS.g).flatMap(c=>c.lessons),i=a.findIndex(x=>x.id===AS.lesson);return i<0?(d>0?a[0]:null):a[i+d]};
 E.admNav=d=>{const n=adjL(d);if(n){AS.lesson=n.id;const y=scrollY;E.admin();scrollTo(0,y)}};
