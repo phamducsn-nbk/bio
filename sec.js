@@ -34,7 +34,13 @@ function dDraw(){const box=G("dcList");if(!box)return;const all=DS.items||[],top
   return `<div class="${sub?"":"qbox"}" style="${st}"><div style="font-size:13px"><b>${E(x.name)}</b>${x.role==="GV"?` <span class="pill" style="background:#dcfce7;color:#166534">👩‍🏫 Giáo viên</span>`:x.cls?` <span class="muted">· ${E(x.cls)}</span>`:""} <span class="muted">· ${when(x.t)}</span>${T?` <a href="#" style="margin-left:8px;color:#b91c1c" onclick="event.preventDefault();SEC.dHide('${x.id}')">Ẩn</a>`:""}</div><div style="margin-top:3px">${br(x.text)}</div>${sub?"":`<div style="margin-top:6px"><a href="#" onclick="event.preventDefault();SEC.dReply('${x.id}')">↩ Trả lời</a></div>`}</div>`};
  box.innerHTML=top.length?top.map(p=>`<div>${item(p,false)}<div style="margin:-4px 0 12px">${rep(p.id).map(r=>item(r,true)).join("")}${DS.replyTo===p.id?`<div style="margin:8px 0 0 18px"><textarea id="dcRep" rows="2" maxlength="1500" style="width:100%" placeholder="Viết câu trả lời…"></textarea><div class="row" style="margin-top:4px"><button class="btn sm" onclick="SEC.dPost('${p.id}')">Gửi trả lời</button><button class="btn sec sm" onclick="SEC.dReply('')">Hủy</button></div></div>`:""}</div></div>`).join(""):`<div class="empty">Chưa có câu hỏi nào. Con hãy là người đầu tiên đặt câu hỏi nhé!</div>`}
 SEC.dReply=id=>{DS.replyTo=id;dDraw();if(id)setTimeout(()=>G("dcRep")?.focus(),30)};
+const badMask=w=>String(w).split(" ").map(x=>x.charAt(0)+"*".repeat(Math.max(1,x.length-1))).join(" ");
+function badWarn(ta,words){if(!ta)return;let w=ta.parentNode.querySelector(".badwarn");if(!w){w=document.createElement("div");w.className="fb bad badwarn";w.style.marginTop="6px";ta.insertAdjacentElement("afterend",w)}
+ w.innerHTML=`⚠️ <b>Nội dung chưa được gửi.</b> Bài viết có từ ngữ chưa phù hợp: <b>${words.slice(0,4).map(x=>"“"+E(badMask(x))+"”").join(", ")}</b>.<br>Con hãy dùng lời lẽ lịch sự, tôn trọng thầy cô và các bạn (xưng “con” với thầy cô, “mình/tớ” và gọi bạn là “bạn/cậu”), không dùng từ tục, chửi bậy hay khiêu khích. Sửa lại rồi gửi nhé.`;
+ ta.style.borderColor="#dc2626";ta.focus();toast("Nội dung có từ ngữ chưa phù hợp, con hãy sửa lại nhé","err");
+ ta.addEventListener("input",function f(){const x=ta.parentNode.querySelector(".badwarn");if(x&&!khBad(ta.value).length){x.remove();ta.style.borderColor=""}},{once:false})}
 SEC.dPost=async parent=>{const ta=G(parent?"dcRep":"dcNew"),text=(ta?.value||"").trim();if(!text)return toast("Con hãy nhập nội dung nhé","err");
+ if(!isTeacher()){const bw=khBad(text);if(bw.length){badWarn(ta,bw);return}}
  const T=isTeacher(),me=who();if(!T&&(!me||!me.name)){toast("Con cần đăng nhập hoặc nhập họ tên trước khi đặt câu hỏi.","err");return stuForm()}
  if(T&&!NET.adminKey()){toast("Thầy/cô cần nhập khóa quản trị ở ☁ Kết nối & HS để trả lời với tư cách giáo viên.","err");return}
  const st=G("dcSt");if(st)st.textContent="Đang gửi…";
@@ -85,6 +91,43 @@ SEC.apXls=async f=>{if(!f)return;try{const sh=await xlsxSheets(await f.arrayBuff
 SEC.apSubs=async()=>{if(!netOn()||!NET.adminKey())return toast("Cần kết nối Google Sheets và nhập khóa quản trị.","err");
  try{const r=await NET.post("apply_list",{},true);if(!r||!r.ok)return toast(NET.errTxt(r&&r.error),"err");const l=findLesson(V.lesson),L=r.items.filter(x=>x.lesson===l.id).reverse(),qs=Object.fromEntries(applyList(l.id).map((x,i)=>[x.id,i+1]));
   modal(`<h3>👀 Bài làm VẬN DỤNG – Bài ${l.no}</h3>${L.length?`<div style="max-height:60vh;overflow:auto">${L.map(x=>`<div class="qbox" style="margin-bottom:8px"><b>${E(x.name)}</b> · ${E(x.cls)} · <span class="muted">câu ${qs[x.qid]||"?"} · ${when(x.t)}</span><div>${br(x.text)}</div>${x.img?`<a href="${E(x.img)}" target="_blank" rel="noopener">🖼 Xem ảnh bài làm</a>`:""}<div class="fb info" style="margin-top:4px">${br(x.fb)}</div></div>`).join("")}</div>`:`<div class="empty">Chưa có bài làm nào.</div>`}<div class="row"><button class="btn" onclick="closeModal()">Đóng</button></div>`,true)}catch(e){toast("Không kết nối được máy chủ","err")}};
+/* ===== BỘ LỌC TỪ NGỮ KHÔNG PHÙ HỢP (dùng chung web + máy chủ) ===== */
+function khBad(text){
+ var raw=String(text==null?"":text),low=raw.toLowerCase();try{low=low.normalize("NFC")}catch(e){}
+ var HAS_DIA=/[ăâêôơưđàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/.test(low);
+ /* A: nhận dạng cả khi gõ không dấu */
+ var A={dit:1,ditme:1,dume:1,duma:1,dumay:1,dcm:1,dkm:1,vcl:1,vkl:1,clgt:1,cmm:1,clm:1,cdm:1,dmm:1,dcmm:1,djt:1,fuck:1,fuk:1,fck:1,fucking:1,shit:1,bitch:1,asshole:1,cunt:1,motherfucker:1};
+ var AP=[" con mm "," thang bm "," cai db "," mat lon "," cai lon "," me mm "," dit "," bo may "," dit me "," du ma "," dit con "," dit cu "," dit bo "," me may "," bo may "," con me may "," thang cho "," do cho "," con cho may "," suc vat "," oc cho "," cam mom "," im mom "," cut di "];
+ /* B: chỉ khi có dấu (tránh nhầm chữ không dấu như buoi=buổi, ngu=ngủ, tao=tạo) */
+ var B={"đéo":1,"đếch":1,"đụ":1,"địt":1,"đệt":1,"đệch":1,"lồn":1,"cặc":1,"buồi":1,"cứt":1,"đĩ":1,"đm":1,"đmm":1,"đcm":1,"đkm":1,"đcmm":1,"đjt":1,"ngu":1,"đần":1,"khùng":1,"mày":1,"tao":1,"thằng":1,"tụi":0,"mầy":1,"ngốc":1,"điếm":1,"đao":1,"đb":1,"bm":0,"chó":0,"súc":0};
+ var BP=[" thằng bm "," cái đb "," cái lồn "," cái lon "," mặt lồn "," mặt lon "," bố mày "," mẹ mày "," đồ chó "," thằng chó "," chó chết "," chó má "," súc vật "," óc chó "," đồ ngu "," thằng ngu "," ngu ngốc "," đồ dốt "," câm mồm "," im mồm "," câm miệng "," cút đi "," mẹ mày "," bố mày "," tụi mày "," bọn mày "," ông đây "," bà đây "," đồ khốn "," khốn nạn "," mặt lồn "," đồ điên "," thằng điên "," con điên "," thằng khốn "," con khốn "];
+ function strip(s){try{s=s.normalize("NFD").replace(/[̀-ͯ]/g,"")}catch(e){}return s.replace(/đ/g,"d")}
+ function leet(s){return s.replace(/@/g,"a").replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e").replace(/\$/g,"s").replace(/5/g,"s")}
+ function coll(s){return s.replace(/(.)\1+/g,"$1")}
+
+ function S(a){var o={};a.split(" ").forEach(function(x){o[x]=1});return o}
+ var UNIT=S("vi do bang tinh doi quy sang ra va hoac la tu den cm dm km m mm duoc co chi");
+ var CUE=S("cai thang mat dau cu oc khon dien suc cam im tao may ngu lon buoi dit cac cut");
+ var U=S("ngu tao dan dao thang");
+ var AMB={buoi:{p:S("mot hai ba bon nam sau moi cac nhieu may het tung hom ca moi"),n:S("sang chieu toi trua hoc nay ngoai thao sinh lam lop cuoi truoc sau do kia nao dau")},
+  lon:{p:S("mot hai ba vo cai chiec to nho"),n:S("nuoc bia sua nhom thiec coca pepsi hon nhat the nhieu nua")},
+  chan:{p:S("hai bon sau ba mot nhieu cac nhung ban doi chi mong"),n:S("truoc sau tay dong nuoi troi ech cua ga vit nhen doi cau bang")}};
+ var toks=low.split(/[^a-zà-ỹđ0-9@$_]+/i).filter(Boolean),found=[];
+ var sT=toks.map(function(t){return leet(strip(t))});
+ toks.forEach(function(t,i){
+  var s=sT[i],c=coll(s),o=coll(t),pv=sT[i-1]||"",nx2=sT[i+1]||"",rp=toks[i-1]||"",rn=toks[i+1]||"",isNum=function(x){return /^[0-9]+([.,][0-9]+)?$/.test(x)};
+  if(s==="mm"||c==="mm"){if(!(isNum(rp)||isNum(rn)||UNIT[pv]))found.push(t);return}
+  if(AMB[c]||AMB[s]){var w=AMB[c]||AMB[s];if(!(w.p[pv]||w.n[nx2]||isNum(rp)))found.push(t);return}
+  if(!HAS_DIA&&U[c]){if(CUE[pv]||CUE[nx2]||toks.length<=1)found.push(t);return}
+  if(A[s]||A[c])found.push(t);
+  else if(HAS_DIA&&(B[t]===1||B[o]===1)){var nx=toks[i+1]||"";if(t==="mày"&&nx==="mò")return;if(t==="tao"&&/^(ra|nên|thành|dựng|lập|hình|nó|được|điều)$/.test(nx))return;found.push(t)}});
+ /* cụm từ */
+ var jS=" "+sT.join(" ")+" ",jT=" "+toks.join(" ")+" ",jC=" "+sT.map(coll).join(" ")+" ";
+ AP.forEach(function(p){if(jS.indexOf(p)>=0||jC.indexOf(p)>=0){if(HAS_DIA&&/ (cho|may|cut|mom) /.test(p)&&jT.indexOf(p)<0&&jS.indexOf(p)>=0&&!/ (dit|du|suc|oc) /.test(p))return;found.push(p.trim())}});
+ if(HAS_DIA)BP.forEach(function(p){if(jT.indexOf(p)>=0)found.push(p.trim())});
+ /* tách chữ để né lọc: đ i t, d.i.t */
+ var run="",rr="";toks.concat(["#"]).forEach(function(t){if(t.length===1&&/[a-zà-ỹđ]/.test(t)){run+=strip(t);rr+=t}else{if((run.length>=3&&(A[run]||A[coll(run)]))||(rr.length>=2&&rr.charAt(0)==="đ"&&B[rr]===1))found.push(rr.split("").join(" "));run="";rr=""}});
+ var seen={},out=[];found.forEach(function(x){if(!seen[x]){seen[x]=1;out.push(x)}});return out}
 
 /* ================= HỌC BẰNG HÌNH ẢNH: zoom sâu như Google Earth ================= */
 const ZL=[1,2,3,5,8];
@@ -195,8 +238,8 @@ const bkSrc=u=>/(drive|docs)\.google\.com/.test(u)&&bkId(u)?`https://drive.googl
 const bkOpen=u=>/(drive|docs)\.google\.com/.test(u)&&bkId(u)?`https://drive.google.com/file/d/${bkId(u)}/view`:u;
 SEC.bookOpen=false;
 function bookWrap(l,g,h){if(!g.book)return h;const op=SEC.bookOpen;
- return `<div class="gdsplit ${op?"open":""}" id="gd_split"><div class="gdmain"><div class="row" style="margin:6px 0"><button class="btn blue" onclick="SEC.gdBook()">📖 Mở / đóng sách giáo khoa – Bài ${l.no}</button><span class="muted" style="font-size:13px">Sách hiện ngay bên cạnh để con vừa đọc vừa trả lời.</span></div>${h}</div><aside class="gdbook" id="gd_book"><div class="gdbh"><b>📖 Sách giáo khoa – Bài ${l.no}</b><span class="sp"></span><a class="btn sm sec" href="${E(bkOpen(g.book))}" target="_blank" rel="noopener">↗ Tab mới</a><button class="btn sm red" onclick="SEC.gdBook(false)">✕ Đóng</button></div><div class="gdbf" id="gd_bf">${op?`<iframe src="${E(bkSrc(g.book))}" loading="lazy" allowfullscreen></iframe>`:""}</div></aside></div><button class="gdfab" onclick="SEC.gdBook(true)">📖 Mở sách</button>`}
-SEC.gdBook=on=>{const l=findLesson(V.lesson),g=l&&gdGet(l.id),sp=$("gd_split");if(!g||!g.book||!sp)return;on=on===undefined?!sp.classList.contains("open"):!!on;SEC.bookOpen=on;sp.classList.toggle("open",on);const f=$("gd_bf");if(on&&f&&!f.querySelector("iframe")){f.innerHTML=`<iframe src="${E(bkSrc(g.book))}" allowfullscreen></iframe>`}
+ return `<div class="gdsplit ${op?"open":""}" id="gd_split"><div class="gdmain"><div class="row gdbkrow" style="margin:8px 0;align-items:center">${!op&&!SEC.bookSeen?`<span class="gdhand" id="gd_hand">👉</span>`:""}<button class="btn gdbk ${!op&&!SEC.bookSeen?"pulse":""}" id="gd_bkbtn" onclick="SEC.gdBook()">📖 Mở / đóng sách giáo khoa – Bài ${l.no}</button><span class="muted" style="font-size:13px">Sách hiện ngay bên cạnh để con vừa đọc vừa trả lời.</span></div>${h}</div><aside class="gdbook" id="gd_book"><div class="gdbh"><b>📖 Sách giáo khoa – Bài ${l.no}</b><span class="sp"></span><a class="btn sm sec" href="${E(bkOpen(g.book))}" target="_blank" rel="noopener">↗ Tab mới</a><button class="btn sm red" onclick="SEC.gdBook(false)">✕ Đóng</button></div><div class="gdbf" id="gd_bf">${op?`<iframe src="${E(bkSrc(g.book))}" loading="lazy" allowfullscreen></iframe>`:""}</div></aside></div><button class="gdfab" onclick="SEC.gdBook(true)">📖 Mở sách</button>`}
+SEC.gdBook=on=>{const l=findLesson(V.lesson),g=l&&gdGet(l.id),sp=$("gd_split");if(!g||!g.book||!sp)return;on=on===undefined?!sp.classList.contains("open"):!!on;SEC.bookOpen=on;if(on){SEC.bookSeen=true;const h=$("gd_hand");if(h)h.remove();const bb=$("gd_bkbtn");if(bb)bb.classList.remove("pulse")}sp.classList.toggle("open",on);const f=$("gd_bf");if(on&&f&&!f.querySelector("iframe")){f.innerHTML=`<iframe src="${E(bkSrc(g.book))}" allowfullscreen></iframe>`}
  if(on)setTimeout(()=>{const b=$("gd_book");if(b&&innerWidth<900)b.scrollIntoView({block:"end"})},50)};
 SEC.gdBookLink=id=>{const l=findLesson(id||V.lesson),g=gdGet(l.id)||{obj:[],items:[]};
  modal(`<h3>📖 Link sách giáo khoa – Bài ${l.no}</h3><p class="muted">Dán link file PDF của bài này trên Google Drive. File cần để chế độ “Bất kỳ ai có đường liên kết đều xem được”; nên tắt tùy chọn cho người xem tải xuống, in và sao chép.</p><div class="fg"><input type="url" id="bk_u" style="width:100%" placeholder="https://drive.google.com/file/d/…/view" value="${E(g.book||"")}"></div><div class="row"><button class="btn" onclick="SEC.gdBookSave('${l.id}',$('bk_u').value)">💾 Lưu</button><button class="btn sec" onclick="window.open(bkOpenSafe($('bk_u').value),'_blank')">🔎 Thử mở</button><button class="btn sec" onclick="SEC.gdBookSave('${l.id}','')">🗑 Xóa link</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)};
