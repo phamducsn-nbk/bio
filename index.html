@@ -701,22 +701,36 @@ function prCheckTf(){const P=PR,q=P.qs[P.i],sel=P.tf[P.i]||[];if(q.items.some((_
  P.st.fb=`<div class="fb ${all?"good":"bad"}">${all?"🎉 Đúng cả "+nc+" ý!":`Con đúng ${nc}/${q.items.length} ý (${fmtPts(pts)} điểm).`}${q.explanation?`<br>${esc(q.explanation)}`:""}</div>`;prRender()}
 
 /* ---------- KIỂM TRA ---------- */
-let T=null,tTimer=null,TC={scope:"lesson",mc:null,tf:null,time:null};
+let T=null,tTimer=null,TC={scope:"lesson",mc:null,tf:null,time:null,sel:[],diff:null};
 function leaveTest(){if(window.NET&&NET.busy()){toast("Con đang làm bài thi online, hãy nộp bài trước khi rời đi.","err");return false}if(T&&!T.done){if(!confirm("Con đang làm bài kiểm tra. Rời khỏi bây giờ sẽ mất bài làm. Con chắc chắn?"))return false;clearInterval(tTimer);T=null}return true}
-function poolOf(scope){const l=findLesson(V.lesson);let ids=scope==="lesson"?[l.id]:scope==="chapter"?l.ch.lessons.map(x=>x.id):lessonsOf(l.g).map(x=>x.id);return D.questions.filter(q=>ids.includes(q.lesson))}
+function poolOf(scope){const l=findLesson(V.lesson);let ids=scope==="lesson"?[l.id]:scope==="chapter"?l.ch.lessons.map(x=>x.id):scope==="pick"?TC.sel:lessonsOf(l.g).map(x=>x.id);return D.questions.filter(q=>ids.includes(q.lesson))}
+const DIFFN={e:"Dễ",m:"Trung bình",h:"Khó"},DIFFW={e:[6,3,1],m:[3,4,3],h:[1,3,6]};
+function pickDiff(arr,n,d){arr=shuffle(arr.slice());if(!d||n>=arr.length)return arr.slice(0,n);const by=[1,2,3].map(v=>arr.filter(q=>(q.level||1)===v)),w=DIFFW[d],tot=10,cnt=w.map(x=>Math.round(n*x/tot));
+ let diff=n-cnt.reduce((a,b)=>a+b,0);cnt[w.indexOf(Math.max(...w))]+=diff;const out=[];
+ by.forEach((a,i)=>{const k=Math.min(cnt[i],a.length);out.push(...a.slice(0,k));by[i]=a.slice(k)});
+ const ord=d==="h"?[2,1,0]:d==="e"?[0,1,2]:[1,0,2];let need=n-out.length;for(const i of ord){if(need<=0)break;const t=by[i].splice(0,need);out.push(...t);need-=t.length}
+ return shuffle(out)}
+function tcTime(m,nm,nt){let mc=Math.round(m*.7/.75),tf=Math.round(m*.3/2);if(nt<=0){mc=Math.round(m/.75);tf=0}if(nm<=0){tf=Math.round(m/2);mc=0}TC.mc=Math.min(nm,mc);TC.tf=Math.min(nt,tf);TC.time=m;secRender()}
+function tcPickHTML(l){const sel=new Set(TC.sel);const cnt=id=>D.questions.filter(q=>q.lesson===id).length;
+ return `<div class="card" style="padding:10px;max-height:320px;overflow:auto;margin-bottom:10px">`+chaptersOf(l.g).map(c=>{const ids=c.lessons.map(x=>x.id),all=ids.length&&ids.every(i=>sel.has(i)),some=ids.some(i=>sel.has(i));
+  return `<div style="margin-bottom:6px"><label style="font-weight:700;cursor:pointer"><input type="checkbox" ${all?"checked":""} ${!all&&some?'data-ind="1"':""} onchange="tcChap(${JSON.stringify(ids).replace(/"/g,"&quot;")},this.checked)"> ${esc(c.name)}</label>`+c.lessons.map(x=>`<div style="margin-left:24px"><label style="cursor:pointer"><input type="checkbox" ${sel.has(x.id)?"checked":""} onchange="tcLes('${x.id}',this.checked)"> Bài ${x.no}. ${esc(x.name||x.title||"")} <span class="muted">(${cnt(x.id)} câu)</span></label></div>`).join("")+`</div>`}).join("")+`</div>`}
+function tcChap(ids,on){const s=new Set(TC.sel);ids.forEach(i=>on?s.add(i):s.delete(i));TC.sel=[...s];TC.mc=TC.tf=TC.time=null;secRender()}
+function tcLes(id,on){const s=new Set(TC.sel);on?s.add(id):s.delete(id);TC.sel=[...s];TC.mc=TC.tf=TC.time=null;secRender()}
 function autoTime(mc,tf){return Math.max(5,Math.min(90,Math.round(mc*.75+tf*2)))}
 function testHome(l){T=null;const pool=poolOf(TC.scope),nm=pool.filter(q=>q.type==="mc").length,nt=pool.length-nm;
  const cl=(v,mx)=>Math.max(0,Math.min(mx,parseInt(v)||0));
  if(TC.mc==null)TC.mc=Math.min(10,nm);if(TC.tf==null)TC.tf=Math.min(2,nt);TC.mc=cl(TC.mc,nm);TC.tf=cl(TC.tf,nt);const tm=TC.time??autoTime(TC.mc,TC.tf);
  const st=(id,v,mx)=>`<div class="stepper"><button onclick="tcStep('${id}',-1,${mx})">−</button><input type="number" id="tc_${id}" value="${v}" min="0" max="${mx}" onchange="tcSet('${id}',this.value,${mx})"><button onclick="tcStep('${id}',1,${mx})">+</button><span class="muted">/ ${mx}</span></div>`;
- $("sec").innerHTML=!pool.length?`<div class="empty">Phạm vi này chưa có câu hỏi để kiểm tra.</div>`:`<div class="fb info">Con tự chọn phạm vi, số câu và thời gian. Khi làm bài kiểm tra sẽ không có gợi ý và không có trợ lý AI nhé.</div>
- <div class="fg"><label>Phạm vi kiểm tra</label><span class="seg">${[["lesson","Bài này"],["chapter","Cả chương"],["grade","Cả "+gName(l.g)]].map(([k,t])=>`<button class="${TC.scope===k?"on":""}" onclick="TC.scope='${k}';TC.mc=TC.tf=TC.time=null;secRender()">${t}</button>`).join("")}</span> <span class="muted">(${pool.length} câu có sẵn)</span></div>
+ $("sec").innerHTML=!pool.length&&TC.scope!=="pick"?`<div class="empty">Phạm vi này chưa có câu hỏi để kiểm tra.</div>`:`<div class="fb info">Con tự chọn phạm vi, số câu và thời gian. Khi làm bài kiểm tra sẽ không có gợi ý và không có trợ lý AI nhé.</div>
+ <div class="fg"><label>Phạm vi kiểm tra</label><span class="seg">${[["lesson","Bài này"],["chapter","Cả chương"],["pick","☑ Tích chọn bài"],["grade","Cả "+gName(l.g)]].map(([k,t])=>`<button class="${TC.scope===k?"on":""}" onclick="TC.scope='${k}';if('${k}'==='pick'&&!TC.sel.length)TC.sel=[V.lesson];TC.mc=TC.tf=TC.time=null;secRender()">${t}</button>`).join("")}</span> <span class="muted">(${pool.length} câu có sẵn)</span></div>${TC.scope==="pick"?tcPickHTML(l):""}
+ <div class="fg"><label>Mức độ</label><span class="seg"><button class="${!TC.diff?"on":""}" onclick="TC.diff=null;secRender()">Tự do</button>${Object.entries(DIFFN).map(([k,t])=>`<button class="${TC.diff===k?"on":""}" onclick="TC.diff='${k}';secRender()">${{e:"🟢",m:"🟡",h:"🔴"}[k]} ${t.toUpperCase()}</button>`).join("")}</span> <span class="muted">${TC.diff?"Ưu tiên câu "+(TC.diff==="e"?"mức Biết":TC.diff==="m"?"mức Hiểu":"mức Vận dụng"):"Trộn đều các mức"}</span></div>
+ <div class="fg"><label>Hoặc chọn theo thời gian làm bài</label><span class="seg">${[10,15,20,30,45].map(m=>`<button class="${TC.time===m?"on":""}" onclick="tcTime(${m},${nm},${nt})">${m} phút</button>`).join("")}</span> <span class="muted">hệ thống tự lấy số câu phù hợp</span></div>
  <div class="row" style="gap:20px;align-items:flex-start"><div class="fg"><label>Câu trắc nghiệm</label>${st("mc",TC.mc,nm)}</div><div class="fg"><label>Câu đúng/sai</label>${st("tf",TC.tf,nt)}</div><div class="fg"><label>Thời gian (phút)</label><div class="stepper"><input type="number" id="tc_time" value="${tm}" min="1" max="180" onchange="TC.time=Math.max(1,+this.value||1)"></div></div></div>
  <div class="row" style="margin-bottom:12px"><span class="muted">Chọn nhanh:</span>${[["Nhanh",8,1],["Vừa",16,3],["Đầy đủ",30,10]].map(([n,a,b])=>`<button class="btn sec sm" onclick="TC.mc=${a};TC.tf=${b};TC.time=null;secRender()">${n} (${Math.min(a,nm)}+${Math.min(b,nt)})</button>`).join("")}</div>
  <button class="btn" style="font-size:18px;padding:12px 26px" onclick="startTest()">▶ Bắt đầu làm bài</button>`}
 function tcSet(id,v,mx){TC[id]=Math.max(0,Math.min(mx,parseInt(v)||0));TC.time=null;secRender()}
 function tcStep(id,d,mx){tcSet(id,(TC[id]||0)+d,mx)}
-function startTest(){const l=findLesson(V.lesson),pool=poolOf(TC.scope),mcs=shuffle(pool.filter(q=>q.type==="mc")).slice(0,TC.mc),tfs=shuffle(pool.filter(q=>q.type==="tf")).slice(0,TC.tf);
+function startTest(){const l=findLesson(V.lesson),pool=poolOf(TC.scope),mcs=pickDiff(pool.filter(q=>q.type==="mc"),TC.mc,TC.diff),tfs=pickDiff(pool.filter(q=>q.type==="tf"),TC.tf,TC.diff);
  if(!mcs.length&&!tfs.length)return toast("Con hãy chọn ít nhất 1 câu","err");const mins=Math.max(1,+($("tc_time")?.value)||autoTime(mcs.length,tfs.length));
  const mc=mcs.map(q=>{const idx=shuffle(q.options.map((_,i)=>i));return{...q,options:idx.map(i=>q.options[i]),answer:idx.indexOf(q.answer)}});
  T={mc,tf:tfs,am:[],at:[],end:Date.now()+mins*60000,mins,done:false,lesson:l.id,g:l.g};tRender();clearInterval(tTimer);tTimer=setInterval(tick,1000);scrollTo(0,0)}
