@@ -276,7 +276,7 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 .mxs{font-family:"Times New Roman",Times,serif;font-size:var(--fs,12pt);line-height:var(--lh,1.3);color:#000}.mxs,.mxs *{box-sizing:border-box}
 .mxp{background:#fff;width:210mm;height:296mm;margin:12px auto;box-shadow:0 2px 12px #0004;position:relative;overflow:hidden}
 .mxf{position:absolute;bottom:5mm;left:0;right:0;text-align:center;font-size:9pt;color:#555}
-.mxb{padding-bottom:5px}.mxcols{display:grid;grid-template-columns:1fr 1fr;column-gap:6mm}
+.mxb{padding-bottom:calc(5px + var(--gap,0mm))}.mxcols{display:grid;grid-template-columns:1fr 1fr;column-gap:6mm}
 .mxs .sec{background:#e5e7eb;border-left:4pt solid #000;padding:2pt 6pt;margin:8pt 0 4pt;font-weight:700}
 .mxs .po{display:grid;column-gap:8px;margin-left:12px}.mxs .po.c1{grid-template-columns:1fr}.mxs .po.c2{grid-template-columns:1fr 1fr}.mxs .po.c4{grid-template-columns:repeat(4,1fr)}
 .mxs .tfr{display:flex;justify-content:space-between;gap:10px;margin-left:12px}.mxs .tfc{white-space:nowrap}
@@ -1417,7 +1417,7 @@ function impAdd(){if(!IMP2.lesson)return toast("Hãy chọn bài để thêm và
 
 /* ---------- TRỘN ĐỀ TỪ FILE WORD → mã đề, bản in A4, .docx / PDF ---------- */
 const MXK="kh_mixdata",MXSK="kh_mixset",MXPX=3.7795;
-let MX={qs:store.get(MXK,[]),sel:0,lay:null,set:Object.assign({title:"ĐỀ KIỂM TRA",subj:"",time:90,year:hdr0.year,dept:hdr0.dept,school:hdr0.school,n:4,start:101,keepFirst:true,shQ:true,shO:true,two:true,fs:12,lh:1.3,mar:12,ruled:false,lnEs:8,lnSa:2,key:true,zoom:80},store.get(MXSK,{}))};
+let MX={qs:store.get(MXK,[]),sel:0,lay:null,set:Object.assign({title:"ĐỀ KIỂM TRA",subj:"",time:90,year:hdr0.year,dept:hdr0.dept,school:hdr0.school,n:4,start:101,keepFirst:true,shQ:true,shO:true,two:true,fs:12,lh:1.3,mar:12,ruled:false,lnEs:8,lnSa:2,key:true,zoom:80,gap:0,pages:0},store.get(MXSK,{}))};
 const mxSave=()=>{store.set(MXK,MX.qs);store.set(MXSK,MX.set);store.set("kh_mixuse",MX.use)};
 MX.use=store.get("kh_mixuse",{});
 const mxLv=q=>[1,2,3].includes(+q.level)?+q.level:2,mxTN={mc:"Trắc nghiệm",tf:"Đúng/Sai",sa:"Trả lời ngắn",es:"Tự luận"};
@@ -1454,7 +1454,7 @@ function mxKeyBlocks(codes){const B=[{mk:()=>`<div class="kh">ĐÁP ÁN VÀ HƯ�
   if(es.length)h+=`<i>Phần IV</i>`+tb([["Câu","Hướng dẫn chấm"],...es.map((q,i)=>[i+1,br(q.answer_text||"(giáo viên tự chấm)")])]);
   B.push({mk:()=>h})});return B}
 /* đo + phân trang */
-function mxMeasure(blocks,Wpx,colPx){const S=MX.set,box=document.createElement("div");box.className="mxs mxm";box.style.cssText=`position:absolute;left:-99999px;top:0;visibility:hidden;--fs:${S.fs}pt;--lh:${S.lh}`;document.body.appendChild(box);
+function mxMeasure(blocks,Wpx,colPx){const S=MX.set,box=document.createElement("div");box.className="mxs mxm";box.style.cssText=`position:absolute;left:-99999px;top:0;visibility:hidden;--fs:${S.fs}pt;--lh:${S.lh};--gap:${S.gap||0}mm`;document.body.appendChild(box);
  blocks.forEach(b=>{const d=document.createElement("div");d.className="mxb";d.style.width=(b.two?colPx:Wpx)+"px";d.innerHTML=b.mk(0);box.appendChild(d);b.h=d.getBoundingClientRect().height});box.remove()}
 function mxPaginate(B,Hc){const pages=[];let pg;const np=()=>{pg={segs:[],y:0};pages.push(pg)};np();
  B.forEach((b,bi)=>{if(b.two){let sg=pg.segs[pg.segs.length-1];if(!sg||sg.t!=="c"){sg={t:"c",c:[[],[]],y:[0,0],y0:pg.y};pg.segs.push(sg)}let ok=false;
@@ -1465,25 +1465,25 @@ function mxLayout(c,isKey){const S=MX.set,Wmm=210-2*S.mar,Hc=(297-2*S.mar-7)*MXP
  const Wpx=Wmm*MXPX,colPx=(Wmm-6)/2*MXPX;mxMeasure(B,Wpx,colPx);const pages=mxPaginate(B,Hc),last=pages[pages.length-1],left=Math.max(0,Hc-last.y);
  const fl=last.segs.filter(s=>s.t==="f"&&s.b.fill).map(s=>s.b);if(fl.length&&left>8){const each=Math.min(left*0.97/fl.length,120*MXPX);fl.forEach(b=>b.extra=each);last.y+=each*fl.length}
  return{pages,Hc,fill:fl.reduce((s,b)=>s+(b.extra||0),0),used:last.y/Hc}}
-function mxPageHTML(lay,code,isKey){const n=lay.pages.length;return lay.pages.map((p,i)=>`<div class="mxp mxs" style="--fs:${MX.set.fs}pt;--lh:${MX.set.lh};padding:${MX.set.mar}mm"><div class="mxc">${p.segs.map(s=>s.t==="f"?`<div class="mxb">${s.b.mk(s.b.extra||0)}</div>`:`<div class="mxcols"><div>${s.c[0].map(b=>`<div class="mxb">${b.mk(0)}</div>`).join("")}</div><div>${s.c[1].map(b=>`<div class="mxb">${b.mk(0)}</div>`).join("")}</div></div>`).join("")}</div><div class="mxf">${isKey?"Đáp án":"Mã đề "+code} · Trang ${i+1}/${n}</div></div>`).join("")}
+function mxPageHTML(lay,code,isKey){const n=lay.pages.length;return lay.pages.map((p,i)=>`<div class="mxp mxs" style="--fs:${MX.set.fs}pt;--lh:${MX.set.lh};--gap:${MX.set.gap||0}mm;padding:${MX.set.mar}mm"><div class="mxc">${p.segs.map(s=>s.t==="f"?`<div class="mxb">${s.b.mk(s.b.extra||0)}</div>`:`<div class="mxcols"><div>${s.c[0].map(b=>`<div class="mxb">${b.mk(0)}</div>`).join("")}</div><div>${s.c[1].map(b=>`<div class="mxb">${b.mk(0)}</div>`).join("")}</div></div>`).join("")}</div><div class="mxf">${isKey?"Đáp án":"Mã đề "+code} · Trang ${i+1}/${n}</div></div>`).join("")}
 /* giao diện chính */
 function mixOpen(){let o=$("mxo");if(!o){o=document.createElement("div");o.id="mxo";document.body.appendChild(o)}o.style.display="block";mxRender()}
 function mixClose(){mxSave();const o=$("mxo");if(o)o.style.display="none"}
-function mxSet(k,v,num){MX.set[k]=num?(+v||0):v;mxSave()}
+function mxSet(k,v,num){MX.set[k]=num?(+v||0):v;if(["fs","lh","mar"].includes(k)&&MX.set.pages){MX.set.pages=0;MX.set.gap=0;const e=$("mxpg");if(e)e.innerHTML=mxPgHTML()}mxSave()}
 function mxRender(){const g=(sel)=>{const e=document.querySelector(sel);return e?e.scrollTop:0},a=g(".mxside"),b=g(".mxlist"),c=g(".mxmain");mxRender0();const r=(sel,v)=>{const e=document.querySelector(sel);if(e)e.scrollTop=v};r(".mxside",a);r(".mxlist",b);r(".mxmain",c)}
 function mxRender0(){const S=MX.set,qs=MX.qs,cnt=t=>qs.filter(q=>q.type===t).length,miss=qs.filter(q=>(q.type==="mc"&&q.answer<0)||(q.type==="tf"&&q.items.some(i=>i.answer==null))).length;
- const inp=(k,l,w,t)=>`<label class="mxl">${l}<input type="${t||"text"}" style="width:${w||"100%"}" value="${esc(S[k])}" onchange="mxSet('${k}',this.value,${t==="number"?1:0})"></label>`,chk=(k,l,r)=>`<label class="mxk"><input type="checkbox" ${S[k]?"checked":""} onchange="mxSet('${k}',this.checked);${r===false?"":"mxPreview()"}"> ${l}</label>`;
+ const inp=(k,l,w,t)=>`<label class="mxl">${l}<input id="mxi_${k}" type="${t||"text"}" style="width:${w||"100%"}" value="${esc(S[k])}" onchange="mxSet('${k}',this.value,${t==="number"?1:0})"></label>`,chk=(k,l,r)=>`<label class="mxk"><input type="checkbox" ${S[k]?"checked":""} onchange="mxSet('${k}',this.checked);${r===false?"":"mxPreview()"}"> ${l}</label>`;
  $("mxo").innerHTML=`<div class="mxbar"><b>🔀 TRỘN ĐỀ TỪ FILE WORD</b><button class="btn sm" onclick="mxPreview()">🔄 Cập nhật xem trước</button><button class="btn blue sm" onclick="mxDocx()">⬇ Tải Word (.docx)</button><button class="btn warn sm" onclick="mxPdf()">🖨 In / Lưu PDF</button><button class="btn sm" style="background:#7c3aed" onclick="mxFit()">📐 Vừa khít</button><label style="margin-left:6px">Thu phóng <input type="range" min="40" max="130" value="${S.zoom}" oninput="mxSet('zoom',this.value,1);mxZoom()"></label><button class="btn g sm" style="margin-left:auto" onclick="mixClose()">✖ Đóng</button></div>
  <div class="mxbody"><div class="mxside">
   <div class="mxbox"><b>① Tải đề Word lên</b><div class="row" style="margin:6px 0"><input type="file" id="mx_f" accept=".docx,.pdf,.txt"><button class="btn sm" onclick="mxLoad(false)">📄 Đọc</button></div><textarea id="mx_t" rows="3" style="width:100%" placeholder="hoặc dán nội dung đề…"></textarea><div class="row" style="margin-top:4px"><button class="btn sm" onclick="mxLoad(true)">Thêm từ ô dán</button>${qs.length?`<button class="btn sec sm" onclick="if(confirm('Xóa toàn bộ câu hỏi đang soạn?')){MX.qs=[];mxSave();mxRender()}">🗑 Xóa hết</button>`:""}</div><div id="mx_msg" class="muted"></div></div>
   <div class="mxbox"><b>② Thông tin đề</b>${inp("title","Tên đề")}${inp("subj","Môn")}<div class="row">${inp("time","Phút","60px","number")}${inp("year","Năm học","110px")}</div>${inp("dept","Sở/Phòng GD")}${inp("school","Trường")}</div>
   <div class="mxbox"><b>③ Trộn đề</b><div class="row">${inp("n","Số mã đề","70px","number")}${inp("start","Mã đầu","70px","number")}</div>${chk("keepFirst","Mã đầu giữ nguyên thứ tự (đề gốc)")}${chk("shQ","Đảo thứ tự câu trong từng phần")}${chk("shO","Đảo phương án A, B, C, D")}${chk("key","Kèm trang đáp án &amp; hướng dẫn chấm")}</div>
-  <div class="mxbox"><b>④ Bố cục A4</b><div class="row">${inp("fs","Cỡ chữ (pt)","60px","number")}${inp("lh","Giãn dòng","60px","number")}${inp("mar","Lề (mm)","60px","number")}</div>${chk("two","Phần I chia 2 cột (tiết kiệm giấy)")}${chk("ruled","Kẻ dòng cho tự luận / trả lời ngắn")}<div class="row">${inp("lnEs","Dòng/tự luận","80px","number")}${inp("lnSa","Dòng/TLN","80px","number")}</div><div class="muted">Bỏ tích “Kẻ dòng” → khoảng trả lời tự giãn cho kín trang cuối.</div></div>
+  <div class="mxbox"><b>④ Bố cục A4</b><div style="margin:4px 0"><b style="font-size:13px">Số trang mong muốn:</b><div id="mxpg">${mxPgHTML()}</div></div><div class="row">${inp("fs","Cỡ chữ (pt)","60px","number")}${inp("lh","Giãn dòng","60px","number")}${inp("mar","Lề (mm)","60px","number")}</div>${chk("two","Phần I chia 2 cột (tiết kiệm giấy)")}${chk("ruled","Kẻ dòng cho tự luận / trả lời ngắn")}<div class="row">${inp("lnEs","Dòng/tự luận","80px","number")}${inp("lnSa","Dòng/TLN","80px","number")}</div><div class="muted">Bỏ tích “Kẻ dòng” → khoảng trả lời tự giãn cho kín trang cuối.</div></div>
   <div class="mxbox"><b>⑤ Ma trận đề</b><div id="mxmat">${mxMatHTML()}</div><div class="muted">Dùng nút −/+ để chọn số câu lấy vào đề (tối đa bằng số câu có trong kho).</div></div>
   <div class="mxbox"><b>⑥ Kho câu hỏi (${qs.length}: ${cnt("mc")} TN · ${cnt("tf")} ĐS · ${cnt("sa")} TLN · ${cnt("es")} TL)</b> ${miss?`<span style="color:#b45309">⚠ ${miss} câu chưa có đáp án</span>`:""}<div class="row" style="margin:4px 0"><button class="btn sm" onclick="mxEdit(-1)">➕ Thêm câu</button></div><div class="mxlist">${qs.map((q,i)=>`<div class="mxq"><span class="pill">${{mc:"TN",tf:"ĐS",sa:"TLN",es:"TL"}[q.type]}</span> <select class="mxlv" onchange="mxSetLv(${i},+this.value)">${[1,2,3].map(v=>`<option value="${v}" ${mxLv(q)===v?"selected":""}>${["","B","H","VD"][v]}</option>`).join("")}</select> <span class="mxqt" title="${esc(q.question)}">${esc(q.question.slice(0,70))}</span><span class="mxqb"><button onclick="mxMove(${i},-1)">↑</button><button onclick="mxMove(${i},1)">↓</button><button onclick="mxEdit(${i})">✎</button><button onclick="mxDel(${i})">✖</button></span></div>`).join("")||'<div class="muted">Chưa có câu hỏi.</div>'}</div></div>
  </div><div class="mxmain"><div id="mxtabs"></div><div id="mxinfo"></div><div id="mxpages"></div></div></div>`;mxPreview()}
 function mxPreview(){const S=MX.set,mm=document.querySelector(".mxmain"),st=mm?mm.scrollTop:0;mxPreview0();if(mm)mm.scrollTop=st}
-function mxPreview0(){const S=MX.set;mxSave();const box=$("mxpages");if(!box)return;if(!MX.qs.length){$("mxtabs").innerHTML="";$("mxinfo").innerHTML="";box.innerHTML=`<div class="empty" style="margin:30px">Hãy tải đề Word lên hoặc thêm câu hỏi để xem trước bản in.</div>`;return}
+function mxPreview0(){const S=MX.set;if(S.pages)mxFit2();mxSave();const box=$("mxpages");if(!box)return;if(!MX.qs.length){$("mxtabs").innerHTML="";$("mxinfo").innerHTML="";box.innerHTML=`<div class="empty" style="margin:30px">Hãy tải đề Word lên hoặc thêm câu hỏi để xem trước bản in.</div>`;return}
  const codes=mxCodes();MX.codesData=codes;if(MX.sel>=codes.length+(S.key?1:0))MX.sel=0;MX.lay=codes.map(c=>mxLayout(c));if(S.key)MX.keyLay=mxLayout(codes,true);
  $("mxtabs").innerHTML=`<div class="tabs">${codes.map((c,i)=>`<button class="${MX.sel===i?"on":""}" onclick="MX.sel=${i};mxShow()">Mã ${c.code} (${MX.lay[i].pages.length} trang)</button>`).join("")}${S.key?`<button class="${MX.sel===codes.length?"on":""}" onclick="MX.sel=${codes.length};mxShow()">Đáp án (${MX.keyLay.pages.length} trang)</button>`:""}</div>`;mxShow()}
 function mxShow(){const S=MX.set,codes=MX.codesData,i=MX.sel,isKey=i>=codes.length,lay=isKey?MX.keyLay:MX.lay[i];$("mxtabs").querySelectorAll("button").forEach((b,k)=>b.classList.toggle("on",k===i));
@@ -1491,6 +1491,19 @@ function mxShow(){const S=MX.set,codes=MX.codesData,i=MX.sel,isKey=i>=codes.leng
  $("mxinfo").innerHTML=isKey?"":`<div class="fb ${warn?"hint":"info"}" style="margin:6px 14px">📄 <b>${lay.pages.length} trang</b> · trang cuối dùng ${u}% ${lay.fill?"(khoảng trả lời đã tự giãn cho kín trang)":""}${warn?` · ⚠ Trang cuối chỉ có vài dòng – hãy bớt câu, giảm cỡ chữ hoặc bấm <b>📐 Vừa khít</b>.`:""}</div>`;
  $("mxpages").innerHTML=mxPageHTML(lay,isKey?"":codes[i].code,isKey);mxZoom()}
 function mxZoom(){const p=$("mxpages");if(p)p.style.zoom=MX.set.zoom/100}
+
+function mxPgHTML(){const p=MX.set.pages||0;return `<span class="seg"><button class="${!p?"on":""}" onclick="mxPages(0)">Tự do</button>${[2,3,4,5,6].map(n=>`<button class="${p===n?"on":""}" onclick="mxPages(${n})">${n}</button>`).join("")}</span><div class="muted" style="font-size:12px">${MX.fitMsg||"Chọn số trang, hệ thống tự chỉnh cỡ chữ, giãn dòng, khoảng cách để vừa đúng số trang."}</div>`}
+function mxMaxPages(){return Math.max(...mxCodes().map(c=>mxLayout(c).pages.length))}
+function mxFit2(){const S=MX.set,N=S.pages;if(!N||!MX.qs.length)return;S.gap=0;S.lh=1.3;S.mar=12;let ok=false,msg="";
+ for(let f=13;f>=10;f-=.5){S.fs=f;const n=mxMaxPages();if(n<=N){ok=true;break}}
+ if(!ok){for(const [lh,mar] of [[1.2,10],[1.15,9],[1.1,8]]){S.lh=lh;S.mar=mar;S.fs=10;if(mxMaxPages()<=N){ok=true;break}}
+  if(!ok){msg=`⚠ Nội dung quá dài để vừa ${N} trang (cỡ chữ nhỏ nhất ${S.fs}pt vẫn ${mxMaxPages()} trang). Hãy giảm số câu trong ma trận.`}}
+ if(ok){let n=mxMaxPages();if(n<N){S.fs=Math.max(S.fs,12);S.lh=1.4;n=mxMaxPages();for(let g=0.5;g<=16&&n<N;g+=.5){S.gap=g;n=mxMaxPages()}
+   if(n<N){S.fs=13;S.lh=1.5;for(let g=0;g<=20&&n<N;g+=.5){S.gap=g;n=mxMaxPages()}}
+   msg=n===N?`✅ Đã giãn cỡ chữ ${S.fs}pt, giãn dòng ${S.lh}, khoảng cách câu ${S.gap}mm để đủ ${N} trang.`:`⚠ Nội dung hơi ít, chỉ đạt ${n}/${N} trang. Hãy thêm câu hỏi hoặc tăng số dòng kẻ/khoảng trả lời.`}
+  else msg=`✅ Đã chỉnh cỡ chữ ${S.fs}pt, giãn dòng ${S.lh}, lề ${S.mar}mm để vừa ${N} trang.`}
+ MX.fitMsg=msg;["fs","lh","mar"].forEach(k=>{const e=$("mxi_"+k);if(e)e.value=S[k]});const e=$("mxpg");if(e)e.innerHTML=mxPgHTML()}
+function mxPages(n){MX.set.pages=n;if(!n){MX.fitMsg="";MX.set.gap=0}mxSave();if(n)mxFit2();mxRender()}
 function mxFit(){const S=MX.set,keep=S.fs;let best=null,pm=1e9;const c0=mxCodes()[0];for(let f=13;f>=11;f-=.5){S.fs=f;const n=mxLayout(c0).pages.length;if(n<pm){pm=n;best=f}}S.fs=best;mxSave();mxRender();toast(`✅ Chọn cỡ chữ ${best}pt (${pm} trang)`)}
 /* nạp đề */
 async function mxLoad(paste){const msg=t=>{$("mx_msg").innerHTML=t};let lines;try{if(paste){const t=$("mx_t").value;if(!t.trim())return msg("Chưa có nội dung");lines=impLines(t)}else{const f=$("mx_f").files[0];if(!f)return msg("Hãy chọn một tệp");msg("⏳ Đang đọc…");const n=f.name.toLowerCase();lines=n.endsWith(".docx")?await impReadDocx(await f.arrayBuffer()):n.endsWith(".pdf")?await impReadPdf(await f.arrayBuffer()):impLines(await f.text())}
@@ -1529,17 +1542,17 @@ function mxDocx(){if(!MX.qs.length)return toast("Chưa có câu hỏi","err");mx
  const optP=(q,Wd)=>{const n=optCls(q,S.two),cols=n==="c4"?4:n==="c2"?2:1,ind=284,cw=Math.floor((Wd-ind)/cols),tabs=[];for(let j=1;j<cols;j++)tabs.push(["left",ind+cw*j]);let o="";for(let i=0;i<q.options.length;i+=cols)o+=P(q.options.slice(i,i+cols).map((x,j)=>(j?TAB:"")+R(L[i+j]+". ",{b:1})+R(x)).join(""),{ind,tabs,af:20,kl:1});return o};
  const qP=(q,k,keep)=>String(q.question||"").split("\n").map((t,i,a)=>P((i?"":R("Câu "+k+". ",{b:1}))+R(t),{keep:keep&&i===a.length-1,af:30,bf:i?0:60})).join("");
  const hd=t=>P(R(t,{b:1}),{shd:"E5E7EB",bl:1,keep:1,bf:120,af:60});
- const spacer=tw=>{let o="";while(tw>0){const s=Math.min(tw,9000);o+=P("",{exact:s,af:0});tw-=s}return o},FILL=0.82;
+ const gpT=Math.round((S.gap||0)*56.69),gP=()=>gpT>0?P("",{exact:gpT,af:0}):"";const spacer=tw=>{let o="";while(tw>0){const s=Math.min(tw,9000);o+=P("",{exact:s,af:0});tw-=s}return o},FILL=0.82;
  const secs=[];
  codes.forEach((c,ci)=>{const lay=MX.lay[ci],fl=lay.pages[lay.pages.length-1].segs.filter(s=>s.t==="f"&&s.b.fill),fillTw=fl.length?Math.round(fl.reduce((s,x)=>s+(x.b.extra||0),0)/fl.length*15*FILL):0,qs=c.qs,mc=qs.filter(q=>q.type==="mc");
   const dept=(S.dept||"SỞ GIÁO DỤC VÀ ĐÀO TẠO "+"…".repeat(8)).toUpperCase(),sch=(S.school||"TRƯỜNG "+"…".repeat(14)).toUpperCase(),w1=Math.round(TW*.37),w3=Math.round(TW*.17),w2=TW-w1-w3;
   let a=`<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${w1}"/><w:gridCol w:w="${w2}"/><w:gridCol w:w="${w3}"/></w:tblGrid><w:tr>`+cell(w1,P(R(dept,{b:1,sz:22}),{jc:"center",af:0})+P(R(sch,{b:1,sz:22}),{jc:"center",af:0}))+cell(w2,P(R(S.title.toUpperCase(),{b:1,sz:28}),{jc:"center",af:0})+P((S.subj?R("Môn: "+S.subj+" – ",{b:1}):"")+R("Năm học "+S.year),{jc:"center",af:0})+P(R("Thời gian làm bài: "+S.time+" phút",{i:1}),{jc:"center",af:0}))+cell(w3,P(R("Mã đề: "+c.code,{b:1}),{jc:"center",af:0}),1)+`</w:tr></w:tbl>`;
   a+=P(R("Họ và tên:")+TAB+R("Lớp:"),{bt:1,bb:1,bf:120,af:120,tabs:[["left",Math.round(TW*.68)]]});
   const cnt={tf:0,sa:0,es:0};let c2="";
-  qs.filter(q=>q.type==="tf").forEach((q,k)=>{if(!k)c2+=hd(mxPart.tf);c2+=qP(q,k+1,1);q.items.forEach((it,i)=>{c2+=P(R(AB[i]+") "+it.text)+TAB+R("☐ Đúng     ☐ Sai"),{ind:284,tabs:[["right",TW]],af:30,keep:i<q.items.length-1,kl:1})})});
-  ["sa","es"].forEach(t=>{qs.filter(q=>q.type===t).forEach((q,k)=>{if(!k)c2+=hd(mxPart[t]);c2+=qP(q,k+1,1);const n=t==="sa"?S.lnSa:S.lnEs;if(S.ruled){for(let i=0;i<n;i++)c2+=P("",{wl:1,exact:460,af:0})}else c2+=spacer(Math.round((t==="sa"?12:28)*56.69)+fillTw)})});
+  qs.filter(q=>q.type==="tf").forEach((q,k)=>{if(!k)c2+=hd(mxPart.tf);c2+=qP(q,k+1,1);q.items.forEach((it,i)=>{c2+=P(R(AB[i]+") "+it.text)+TAB+R("☐ Đúng     ☐ Sai"),{ind:284,tabs:[["right",TW]],af:30,keep:i<q.items.length-1,kl:1})});c2+=gP()});
+  ["sa","es"].forEach(t=>{qs.filter(q=>q.type===t).forEach((q,k)=>{if(!k)c2+=hd(mxPart[t]);c2+=qP(q,k+1,1);const n=t==="sa"?S.lnSa:S.lnEs;if(S.ruled){for(let i=0;i<n;i++)c2+=P("",{wl:1,exact:460,af:0})}else c2+=spacer(Math.round((t==="sa"?12:28)*56.69)+fillTw);c2+=gP()})});
   c2+=P(R("——— HẾT ———",{i:1}),{jc:"center",bf:160,af:0})+P(R("Thí sinh không được sử dụng tài liệu. Giám thị không giải thích gì thêm.",{i:1,sz:Math.max(18,sz-2)}),{jc:"center"});
-  const first=ci?"nextPage":null,body1=mc.map((q,k)=>qP(q,k+1,1)+optP(q,S.two?CW:TW)).join(""),h1=mc.length?hd(mxPart.mc):"";
+  const first=ci?"nextPage":null,body1=mc.map((q,k)=>qP(q,k+1,1)+optP(q,S.two?CW:TW)+gP()).join(""),h1=mc.length?hd(mxPart.mc):"";
   if(!S.two)secs.push({x:a+h1+body1+c2,cols:1,type:first});else{secs.push({x:a+h1,cols:1,type:first});if(mc.length)secs.push({x:body1,cols:2,type:"continuous"});secs.push({x:c2,cols:1,type:"continuous"})}});
  if(S.key){const bd='<w:tcBorders><w:top w:val="single" w:sz="4" w:color="000000"/><w:left w:val="single" w:sz="4" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:color="000000"/><w:right w:val="single" w:sz="4" w:color="000000"/></w:tcBorders>';
   const tb=(rows,wd)=>`<w:tbl><w:tblPr><w:tblLayout w:type="autofit"/></w:tblPr>${rows.map(r=>`<w:tr>${r.map((t,i)=>`<w:tc><w:tcPr><w:tcW w:w="${wd&&i===r.length-1?TW-1600:(i?560:1100)}" w:type="dxa"/>${bd}</w:tcPr>${P(R(String(t),{b:i===0}),{jc:wd&&i===r.length-1?"left":"center",af:0})}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`+P("",{af:80});
