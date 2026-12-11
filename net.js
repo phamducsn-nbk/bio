@@ -346,10 +346,10 @@ function xRender(){const t=X,n=t.qs.length;let h=`<div id="clock">⏱ <span id="
  let a=0,b=0;h+=t.qs.map((q,k)=>{if(q.type==="mc")return `<div class="qbox" id="xq${k}" style="margin-bottom:10px"><div class="qn">Câu ${k+1}</div><div class="qt">${esc(q.question)}</div>${q.options.map((o,i)=>`<button class="opt ${t.am[k]===i?"sel":""}" onclick="NET.xPick(${k},${i})"><b>${L[i]}</b><span>${esc(o)}</span></button>`).join("")}</div>`;
   return `<div class="qbox" id="xq${k}" style="margin-bottom:10px"><div class="qn">Câu ${k+1} (đúng/sai)</div><div class="qt">${esc(q.question)}</div><table class="tf"><tr><th>Mệnh đề</th><th class="c">Đúng</th><th class="c">Sai</th></tr>${q.items.map((it,i)=>`<tr><td>${AB[i]}) ${esc(it.text)}</td><td class="c"><input type="radio" name="xt${k}_${i}" ${t.at[k]?.[i]===true?"checked":""} onchange="NET.xTf(${k},${i},true)"></td><td class="c"><input type="radio" name="xt${k}_${i}" ${t.at[k]?.[i]===false?"checked":""} onchange="NET.xTf(${k},${i},false)"></td></tr>`).join("")}</table></div>`}).join("");
  h+=`</div><button class="btn" style="font-size:18px;padding:12px 26px" onclick="NET.xSubmit()">📩 Nộp bài</button>`;
- G("main").innerHTML=`<div class="card">${h}</div>`;scrollTo(0,0);xMark();xTick()}
+ G("main").innerHTML=`<div class="card">${h}</div>`;scrollTo(0,0);if(window.qpOpen)qpOpen({sections:[{title:"",items:t.qs.map((_,k)=>({id:"x"+k,n:k+1,go:`NET.xJump(${k})`}))}],submit:"NET.xSubmit()"});xMark();xTick()}
 const xAns=()=>({q:X.qs.map((q,k)=>q.type==="mc"?(X.am[k]==null?null:X.am[k]):q.items.map((_,i)=>X.at[k]?.[i]==null?null:X.at[k][i]))});
 function xSave(){LS.set("kh_xans_"+X.id,{began:X.began,am:X.am,at:X.at})}
-function xMark(){let n=0;X.qs.forEach((q,k)=>{const d=q.type==="mc"?X.am[k]!=null:q.items.every((_,i)=>X.at[k]?.[i]!=null);G("xqd"+k)?.classList.toggle("done",d);n+=d});if(G("xdn"))G("xdn").textContent=n}
+function xMark(){let n=0;const st={};X.qs.forEach((q,k)=>{const d=q.type==="mc"?X.am[k]!=null:q.items.every((_,i)=>X.at[k]?.[i]!=null);st["x"+k]=d?2:(q.type==="tf"&&q.items.some((_,i)=>X.at[k]?.[i]!=null)?1:0);G("xqd"+k)?.classList.toggle("done",d);n+=d});if(G("xdn"))G("xdn").textContent=n;if(window.qpSet)qpSet(st)}
 N.xJump=k=>G("xq"+k)?.scrollIntoView({behavior:"smooth",block:"center"});
 N.xPick=(k,i)=>{X.am[k]=i;document.querySelectorAll(`#xq${k} .opt`).forEach((b,j)=>b.classList.toggle("sel",j===i));xMark();xSave()};
 N.xTf=(k,i,v)=>{(X.at[k]=X.at[k]||[])[i]=v;xMark();xSave()};
@@ -375,7 +375,7 @@ N.xSubmit=async reason=>{if(!X||X.done||X.sending)return;
  catch(e){X.sending=false;xRetry()}};
 function xRetry(){modal(`<h3>⚠ Chưa nộp được bài</h3><p>Không kết nối được máy chủ. Bài làm của con vẫn được giữ. Hãy kiểm tra mạng rồi bấm nộp lại.</p><div class="row"><button class="btn" onclick="closeModal();NET.xSubmit(X_reason())">Nộp lại</button></div>`)}
 window.X_reason=()=>X&&X.viol>X.max?"violation":"";
-function xFinish(r,reason){X.done=true;xUnlisten();LS.del("kh_xans_"+X.id);window.NET_EXAM=false;closeModal();
+function xFinish(r,reason){X.done=true;if(window.qpClose)qpClose();xUnlisten();LS.del("kh_xans_"+X.id);window.NET_EXAM=false;closeModal();
  const vio=X.viol>X.max;
  G("main").innerHTML=`<div class="card" style="text-align:center"><div style="font-size:54px">${vio?"🚫":"📩"}</div><h2>${vio?"Bài thi đã bị đóng":"Đã nộp bài"}</h2>${r.showScore&&r.score!=null?`<div class="score">${esc(r.score)}<span style="font-size:22px">/10</span></div><p>Trắc nghiệm: <b>${esc(r.mcOk)}/${esc(r.mcN)}</b> câu đúng</p>`:`<p>Bài làm của con đã được ghi nhận. Thầy/cô sẽ công bố kết quả sau.</p>`}
  ${vio?`<div class="fb bad" style="text-align:left">Con đã rời màn hình ${X.viol} lần (quá số lần cho phép ${X.max}). Bài thi được tự động đóng; kết quả vẫn được tính đến lúc đóng bài và có ghi chú <b>vi phạm quy chế thi</b>.</div>`:reason==="time"?`<div class="fb hint">Hết giờ, hệ thống đã tự nộp bài.</div>`:""}

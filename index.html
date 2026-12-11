@@ -297,6 +297,19 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 .mxst{display:inline-flex;align-items:center;gap:3px}.mxst button{width:22px;height:22px;border:0;border-radius:5px;background:#7c3aed;color:#fff;cursor:pointer;font-weight:700}.mxst b{min-width:18px}
 .mxlv{font-size:11px;padding:1px;border:1px solid #bbb;border-radius:4px}
 
+/* bảng trượt danh sách câu */
+#qpan{position:fixed;top:130px;right:0;z-index:90;transform:translateX(100%);transition:transform .25s}
+#qpan.open{transform:none}
+#qptab{position:absolute;left:-58px;top:0;border:0;background:var(--pri,#2563eb);color:#fff;border-radius:12px 0 0 12px;padding:10px 8px;font-weight:800;cursor:pointer;box-shadow:-2px 2px 8px #0003;font-size:13px}
+.qpin{width:230px;max-height:70vh;overflow:auto;background:#fff;border:2px solid var(--pri,#2563eb);border-right:0;border-radius:12px 0 0 12px;padding:10px;box-shadow:-3px 3px 14px #0003}
+.qpt{font-weight:800;margin-bottom:6px}.qph{font-size:13px;font-weight:700;margin:6px 0 4px;color:#475569}
+.qpg{display:flex;flex-wrap:wrap;gap:5px}
+.qpc{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;border:2px solid #cbd5e1;background:#f8fafc;font-weight:800;font-size:13px;cursor:pointer;transition:.15s}
+.qpc.done{background:#22c55e;border-color:#16a34a;color:#fff;box-shadow:0 0 10px 2px #4ade80}
+.qpc.part{background:#fbbf24;border-color:#d97706;color:#451a03;box-shadow:0 0 9px 2px #fcd34d}
+.qpl{font-size:12px;margin-top:8px;color:#475569}.qpl .qpc{width:14px;height:14px;border-radius:4px;cursor:default;vertical-align:middle;box-shadow:none}
+@media(max-width:900px){.qpin{width:200px;max-height:60vh}}
+
 </style>
 </head>
 <body>
@@ -737,8 +750,16 @@ function prCheckTf(){const P=PR,q=P.qs[P.i],sel=P.tf[P.i]||[];if(q.items.some((_
  P.st.fb=`<div class="fb ${all?"good":"bad"}">${all?"🎉 Đúng cả "+nc+" ý!":`Con đúng ${nc}/${q.items.length} ý (${fmtPts(pts)} điểm).`}${q.explanation?`<br>${esc(q.explanation)}`:""}</div>`;prRender()}
 
 /* ---------- KIỂM TRA ---------- */
+/* ---- Bảng trượt danh sách câu (sáng đèn khi đã làm) ---- */
+let QP=null,qpOpenState=innerWidth>900;
+function qpOpen(cfg){qpClose();QP=cfg;const d=document.createElement("div");d.id="qpan";d.className=qpOpenState?"open":"";
+ d.innerHTML=`<button id="qptab" onclick="qpToggle()" title="Danh sách câu">📋<span id="qpcnt"></span></button><div class="qpin"><div class="qpt">Danh sách câu <span id="qpsum"></span></div>${cfg.sections.map(sec=>`<div class="qps">${sec.title?`<div class="qph">${sec.title}</div>`:""}<div class="qpg">${sec.items.map(it=>`<span class="qpc" id="qpc_${it.id}" onclick="${it.go}">${it.n}</span>`).join("")}</div></div>`).join("")}<div class="qpl"><span class="qpc done">&nbsp;</span> đã làm <span class="qpc part">&nbsp;</span> làm dở <span class="qpc">&nbsp;</span> chưa làm</div><button class="btn warn sm" style="width:100%;margin-top:8px" onclick="${cfg.submit}">📩 Nộp bài</button></div>`;
+ document.body.appendChild(d)}
+function qpClose(){QP=null;const d=$("qpan");if(d)d.remove()}
+function qpToggle(){qpOpenState=!qpOpenState;const d=$("qpan");if(d)d.classList.toggle("open",qpOpenState)}
+function qpSet(states){/* states: {id:0|1|2} */if(!QP)return;let n=0,t=0;Object.entries(states).forEach(([id,v])=>{const e=$("qpc_"+id);if(e){e.classList.toggle("done",v===2);e.classList.toggle("part",v===1)}t++;if(v===2)n++});const a=$("qpsum"),b=$("qpcnt");if(a)a.textContent=`${n}/${t}`;if(b)b.textContent=` ${n}/${t}`}
 let T=null,tTimer=null,TC={scope:"lesson",mc:null,tf:null,time:null,sel:[],diff:null};
-function leaveTest(){if(window.NET&&NET.busy()){toast("Con đang làm bài thi online, hãy nộp bài trước khi rời đi.","err");return false}if(T&&!T.done){if(!confirm("Con đang làm bài kiểm tra. Rời khỏi bây giờ sẽ mất bài làm. Con chắc chắn?"))return false;clearInterval(tTimer);T=null}return true}
+function leaveTest(){if(window.NET&&NET.busy()){toast("Con đang làm bài thi online, hãy nộp bài trước khi rời đi.","err");return false}if(T&&!T.done){if(!confirm("Con đang làm bài kiểm tra. Rời khỏi bây giờ sẽ mất bài làm. Con chắc chắn?"))return false;clearInterval(tTimer);T=null;qpClose()}return true}
 function poolOf(scope){const l=findLesson(V.lesson);let ids=scope==="lesson"?[l.id]:scope==="chapter"?l.ch.lessons.map(x=>x.id):scope==="pick"?TC.sel:lessonsOf(l.g).map(x=>x.id);return D.questions.filter(q=>ids.includes(q.lesson))}
 const DIFFN={e:"Dễ",m:"Trung bình",h:"Khó"},DIFFW={e:[6,3,1],m:[3,4,3],h:[1,3,6]};
 function pickDiff(arr,n,d){arr=shuffle(arr.slice());if(!d||n>=arr.length)return arr.slice(0,n);const by=[1,2,3].map(v=>arr.filter(q=>(q.level||1)===v)),w=DIFFW[d],tot=10,cnt=w.map(x=>Math.round(n*x/tot));
@@ -754,7 +775,7 @@ function tcKeep(f){const y=scrollY,e=$("tcpick"),t=e?e.scrollTop:0;f();const e2=
 function tcChap(ids,on){const s=new Set(TC.sel);ids.forEach(i=>on?s.add(i):s.delete(i));TC.sel=[...s];TC.mc=TC.tf=TC.time=null;tcKeep(secRender)}
 function tcLes(id,on){const s=new Set(TC.sel);on?s.add(id):s.delete(id);TC.sel=[...s];TC.mc=TC.tf=TC.time=null;tcKeep(secRender)}
 function autoTime(mc,tf){return Math.max(5,Math.min(90,Math.round(mc*.75+tf*2)))}
-function testHome(l){T=null;const pool=poolOf(TC.scope),nm=pool.filter(q=>q.type==="mc").length,nt=pool.length-nm;
+function testHome(l){T=null;qpClose();const pool=poolOf(TC.scope),nm=pool.filter(q=>q.type==="mc").length,nt=pool.length-nm;
  const cl=(v,mx)=>Math.max(0,Math.min(mx,parseInt(v)||0));
  if(TC.mc==null)TC.mc=Math.min(10,nm);if(TC.tf==null)TC.tf=Math.min(2,nt);TC.mc=cl(TC.mc,nm);TC.tf=cl(TC.tf,nt);const tm=TC.time??autoTime(TC.mc,TC.tf);
  const st=(id,v,mx)=>`<div class="stepper"><button onclick="tcStep('${id}',-1,${mx})">−</button><input type="number" id="tc_${id}" value="${v}" min="0" max="${mx}" onchange="tcSet('${id}',this.value,${mx})"><button onclick="tcStep('${id}',1,${mx})">+</button><span class="muted">/ ${mx}</span></div>`;
@@ -774,15 +795,15 @@ function startTest(){const l=findLesson(V.lesson),pool=poolOf(TC.scope),mcs=pick
 function tRender(){const t=T,n=t.mc.length+t.tf.length;let h=`<div id="clock">⏱ <span id="clk">--:--</span><span>· Đã làm <b id="dn">0</b>/${n}</span><button class="btn sm warn" style="margin-left:auto" onclick="submitTest()">📩 Nộp bài</button></div><div style="margin-bottom:10px">${[...t.mc.map((_,k)=>`<span class="qd" id="qd${k}" onclick="jump('q${k}')">${k+1}</span>`),...t.tf.map((_,k)=>`<span class="qd" id="qdt${k}" onclick="jump('t${k}')">${t.mc.length+k+1}</span>`)].join(" ")}</div>`;
  if(t.mc.length)h+=`<h3>Phần I. Trắc nghiệm</h3>`+t.mc.map((q,k)=>`<div class="qbox" id="q${k}" style="margin-bottom:10px"><div class="qn">Câu ${k+1}</div><div class="qt">${esc(q.question)}</div>${q.options.map((o,i)=>`<button class="opt ${t.am[k]===i?"sel":""}" onclick="tPick(${k},${i})"><b>${L[i]}</b><span>${esc(o)}</span></button>`).join("")}</div>`).join("");
  if(t.tf.length)h+=`<h3 style="margin-top:14px">Phần II. Đúng/Sai</h3>`+t.tf.map((q,k)=>`<div class="qbox" id="t${k}" style="margin-bottom:10px"><div class="qn">Câu ${t.mc.length+k+1}</div><div class="qt">${esc(q.question)}</div><table class="tf"><tr><th>Mệnh đề</th><th class="c">Đúng</th><th class="c">Sai</th></tr>${q.items.map((it,i)=>`<tr><td>${AB[i]}) ${esc(it.text)}</td><td class="c"><input type="radio" name="t${k}_${i}" ${t.at[k]?.[i]===true?"checked":""} onchange="tTf(${k},${i},true)"></td><td class="c"><input type="radio" name="t${k}_${i}" ${t.at[k]?.[i]===false?"checked":""} onchange="tTf(${k},${i},false)"></td></tr>`).join("")}</table></div>`).join("");
- h+=`<button class="btn" style="font-size:18px;padding:12px 26px" onclick="submitTest()">📩 Nộp bài</button>`;$("sec").innerHTML=h;tick();mark()}
+ h+=`<button class="btn" style="font-size:18px;padding:12px 26px" onclick="submitTest()">📩 Nộp bài</button>`;$("sec").innerHTML=h;qpOpen({sections:[...(t.mc.length?[{title:"Phần I. Trắc nghiệm",items:t.mc.map((_,k)=>({id:"q"+k,n:k+1,go:`jump('q${k}')`}))}]:[]),...(t.tf.length?[{title:"Phần II. Đúng/Sai",items:t.tf.map((_,k)=>({id:"t"+k,n:t.mc.length+k+1,go:`jump('t${k}')`}))}]:[])],submit:"submitTest()"});tick();mark()}
 function jump(id){$(id)?.scrollIntoView({behavior:"smooth",block:"center"})}
 function tPick(k,i){T.am[k]=i;document.querySelectorAll(`#q${k} .opt`).forEach((b,j)=>b.classList.toggle("sel",j===i));mark()}
 function tTf(k,i,v){(T.at[k]=T.at[k]||[])[i]=v;mark()}
-function mark(){const t=T;let n=0;t.mc.forEach((_,k)=>{const d=t.am[k]!=null;$("qd"+k)?.classList.toggle("done",d);n+=d});t.tf.forEach((q,k)=>{const d=q.items.every((_,i)=>t.at[k]?.[i]!=null);$("qdt"+k)?.classList.toggle("done",d);n+=d});if($("dn"))$("dn").textContent=n}
+function mark(){const t=T,st={};let n=0;t.mc.forEach((_,k)=>{const d=t.am[k]!=null;st["q"+k]=d?2:0;$("qd"+k)?.classList.toggle("done",d);n+=d});t.tf.forEach((q,k)=>{const d=q.items.every((_,i)=>t.at[k]?.[i]!=null),part=!d&&q.items.some((_,i)=>t.at[k]?.[i]!=null);st["t"+k]=d?2:part?1:0;$("qdt"+k)?.classList.toggle("done",d);n+=d});if($("dn"))$("dn").textContent=n;qpSet(st)}
 function clockTxt(ms){let s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
-function tick(){if(!T||T.done)return;const left=T.end-Date.now();if($("clk")){$("clk").textContent=clockTxt(left);$("clk").style.color=left<60000?"#dc2626":""}if(left<=0)submitTest(true)}
+function tick(){if(!T||T.done){qpClose();return}const left=T.end-Date.now();if($("clk")){$("clk").textContent=clockTxt(left);$("clk").style.color=left<60000?"#dc2626":""}if(left<=0)submitTest(true)}
 function submitTest(auto){const t=T;if(!t||t.done)return;const un=t.mc.filter((_,k)=>t.am[k]==null).length+t.tf.filter((q,k)=>!q.items.every((_,i)=>t.at[k]?.[i]!=null)).length;
- if(!auto&&un&&!confirm(`Con còn ${un} câu chưa làm xong. Vẫn nộp bài?`))return;t.done=true;clearInterval(tTimer);
+ if(!auto&&un&&!confirm(`Con còn ${un} câu chưa làm xong. Vẫn nộp bài?`))return;t.done=true;clearInterval(tTimer);qpClose();
  let mcOk=0,tfPts=0,rev="";const wk={};
  t.mc.forEach((q,k)=>{const ok=t.am[k]===q.answer;mcOk+=ok;if(!ok)wk[q.lesson]=(wk[q.lesson]||0)+1;
   rev+=`<div class="qbox" style="margin-bottom:8px"><div class="qn">Câu ${k+1} ${ok?"✅":"❌"}</div><div class="qt">${esc(q.question)}</div>${q.options.map((o,i)=>`<div class="opt ${i===q.answer?"ok":i===t.am[k]?"no":""}"><b>${L[i]}</b><span>${esc(o)}</span></div>`).join("")}${q.explanation?`<div class="fb info">${esc(q.explanation)}</div>`:""}</div>`});
