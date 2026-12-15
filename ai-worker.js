@@ -1,25 +1,34 @@
-/* ai-worker.js – máy chủ trung gian cho khung "Hỏi trợ lý AI" (Cloudflare Workers, miễn phí)
+/* ai-worker.js – máy chủ trung gian cho (1) khung "Hỏi trợ lý AI" và (2) nút "AI SINH ĐỀ" (Cloudflare Workers, miễn phí)
    Khóa API được giữ trong Worker, KHÔNG nằm trong trang web nên học sinh không lấy được.
 
    CÁCH CÀI (khoảng 10 phút):
    1. Lấy khóa API tại console.anthropic.com (mục API keys). Nên đặt hạn mức chi tiêu hằng tháng ở mục Billing/Limits.
-   2. Vào dash.cloudflare.com → Workers & Pages → Create → Create Worker → đặt tên (vd: bio-ai) → Deploy → Edit code.
+   2. Vào dash.cloudflare.com → Workers & Pages → Create → Create Worker → đặt tên (vd: khtn-ai) → Deploy → Edit code.
    3. Xóa mã mẫu, dán toàn bộ file này vào → Deploy.
    4. Settings → Variables and Secrets → thêm:
         ANTHROPIC_API_KEY  (loại Secret)  = khóa API ở bước 1
-        ALLOWED_ORIGIN     (loại Text)    = https://phamducsn-nbk.github.io   (địa chỉ trang của bạn, không có dấu / cuối)
-   5. Chép địa chỉ Worker (dạng https://bio-ai.<tên>.workers.dev) → vào trang, đăng nhập Quản trị →
-      dán vào ô "Link máy chủ AI" ở khung Hỏi trợ lý AI → bấm 💾 Sao lưu → lưu thành data.json → tải lên GitHub.
+        ALLOWED_ORIGIN     (loại Text)    = https://phamducsn-nbk.github.io   (địa chỉ trang, không có dấu / cuối)
+   5. Chép địa chỉ Worker (dạng https://khtn-ai.<tên>.workers.dev) → vào trang, đăng nhập Quản trị →
+      Xuất bản → "Cài đặt trợ lý AI" → dán link → Lưu → Tải về index.html → tải lên GitHub.
 */
 const MODEL='claude-haiku-5-5';
 const SYSTEM='Bạn là trợ lý học tập môn Khoa học tự nhiên và Sinh học cho học sinh Việt Nam (lớp 6–12). '
- +'Xưng là "thầy/cô" và gọi học sinh là "con". Trả lời bằng tiếng Việt, đúng kiến thức chương trình, giải thích dễ hiểu, ngắn gọn (tối đa khoảng 150 từ), có ví dụ gần gũi khi cần. '
+ +'Xưng là "thầy/cô" và gọi học sinh là "con". Trả lời bằng tiếng Việt, đúng kiến thức chương trình, giải thích dễ hiểu, ngắn gọn (khoảng 80–120 từ, tối đa 6 câu), có ví dụ gần gũi khi cần. Luôn viết trọn câu và kết thúc đầy đủ ý, không bỏ dở giữa chừng; nếu nhiều ý thì chọn ý quan trọng nhất. '
  +'Viết văn bản thường, không dùng ký hiệu markdown như #, *, **. '
  +'Chỉ trả lời các câu hỏi liên quan đến bài học và khoa học; với nội dung khác hãy lịch sự mời học sinh quay lại bài học. '
  +'Nếu học sinh nhờ giải thẳng đáp án bài kiểm tra, hãy gợi ý cách nghĩ thay vì chỉ đưa đáp án.';
-
+const VARIANT_SYSTEM='Bạn là giáo viên Khoa học tự nhiên/Sinh học Việt Nam đang ra đề kiểm tra. Nhiệm vụ: với MỖI câu hỏi được đưa vào, viết một câu TƯƠNG ĐƯƠNG: '
+ +'cùng kiến thức, cùng mức độ nhận thức, cùng dạng và cùng cấu trúc (giữ nguyên số phương án / số ý), nhưng đổi cách diễn đạt, đổi ví dụ, đổi số liệu và vì vậy đổi nội dung đáp án. '
+ +'Với trắc nghiệm ("mc"): "answer" là chỉ số phương án đúng bắt đầu từ 0, chỉ có đúng MỘT phương án đúng, các phương án không trùng nhau. '
+ +'Với đúng/sai ("tf"): giữ đúng số ý, mỗi ý có "text" và "answer" (true/false); nên đổi giá trị đúng/sai của một số ý. '
+ +'Kiến thức phải chính xác theo chương trình phổ thông Việt Nam, tính toán phải đúng. Không dùng markdown. '
+ +'CHỈ trả về JSON thuần (không giải thích) dạng {"questions":[...]} với đúng số câu và đúng thứ tự như đầu vào; mỗi câu có các trường: type, question, options+answer (mc) hoặc items (tf), explanation (giải thích ngắn).';
 const cut=(s,n)=>String(s==null?'':s).slice(0,n);
 
+const PARSE_SYSTEM='Bạn là trợ lý số hóa đề kiểm tra của giáo viên Việt Nam (mọi môn học). Nhiệm vụ: (1) nếu nhận TEXT thô của đề: tách thành các câu hỏi có cấu trúc, giữ nguyên nội dung; chỉ nhận các câu trắc nghiệm 4 phương án (type "mc"), câu đúng/sai nhiều ý a) b) c) d) (type "tf"), câu tự luận (type "es"). (2) nếu nhận danh sách câu thiếu đáp án (SOLVE): giải và điền đáp án. Với mỗi câu trả về: type, question, options (mc), answer (mc: chỉ số 0-3 của đáp án đúng; tf: không dùng), items [{text,answer:true|false}] (tf), level (1=Biết,2=Hiểu,3=Vận dụng), explanation (hướng dẫn chấm/giải thích NGẮN, 1-3 câu, đúng kiến thức), answer_text (chỉ type es: đáp án và thang điểm gợi ý ngắn), solved (true nếu đáp án do bạn tự giải vì đề không ghi). Nếu đề đã ghi đáp án thì dùng đáp án đó, solved=false. KHÔNG bịa thêm câu, không bỏ câu. Công thức/ký hiệu giữ nguyên dạng văn bản. Chỉ trả về JSON hợp lệ dạng {"questions":[...]}, không thêm chữ nào khác.';
+const TERM_MAP=[["photpholipit","phospholipid"],["côlestêrôn|cholestêrôn|colestêrôn","cholesterol"],["pôlipeptit|polipeptit","polypeptide"],["pôlisaccarit|polisaccarit","polysaccharide"],["pôlimeraza|polimeraza","polymerase"],["axit nuclêic|axit nuclêíc|axit nucleic","nucleic acid"],["axit amin","amino acid"],["xenlulôzơ|xenlulozơ|xenlulôzo|xenlulozo|xenluloza","cellulose"],["glicôgen|glicogen","glycogen"],["glucôzơ|glucozơ|glucôzo|glucozo","glucose"],["fructôzơ|fructozơ|fructôzo|fructozo","fructose"],["saccarôzơ|saccarozơ|saccarôzo|saccarozo","sucrose"],["mantôzơ|mantozơ","maltose"],["lactôzơ|lactozơ","lactose"],["nuclêôtit|nuclêotit|nucleotit|nuclêôtít","nucleotide"],["ribôxôm|ribôxom|ribôxôm|ribosom","ribosome"],["prôtêin|prôtein|protêin|protein","protein"],["hêmôglôbin|hemoglobin|hemôglôbin","hemoglobin"],["hoocmôn|hoocmon|hôcmôn","hormone"],["cacbohiđrat|cacbohidrat","carbohydrate"],["lipit","lipid"],["ađênin|adenin","adenine"],["guanin","guanine"],["timin","thymine"],["xitôzin|xitozin|xitôzin","cytosine"],["uraxin","uracil"],["enzim|enzym","enzyme"],["mARN","mRNA"],["tARN","tRNA"],["rARN","rRNA"],["ADN","DNA"],["ARN","RNA"]].map(([p,r])=>[new RegExp("(?<![\\p{L}])(?:"+p+")(?![\\p{L}])","giu"),r]);
+function termFix(t){if(typeof t!=="string")return t;TERM_MAP.forEach(([re,r])=>{t=t.replace(re,m=>{if(m.length>1&&m===m.toUpperCase())return r===r.toUpperCase()?r:r.toUpperCase();const cap=m[0]!==m[0].toLowerCase();return cap?r[0].toUpperCase()+r.slice(1):r})});t=t.replace(/(?<![\p{L}\d])([ATUGX])(?:(?:\s*[,;\-–−=≡+\/]\s*|\s+(?:và|với|liên kết với|bắt cặp với|kết cặp với)\s+)[ATUGX])+(?![\p{L}\d])/gu,m=>/X/.test(m)&&/[ATUG]/.test(m)?m.replace(/X/g,"C"):m);t=t.replace(/((?:nucleotide|nuclêôtit|nuclêotit)\s+(?:loại\s+)?)X(?![\p{L}\d])/giu,"$1C").replace(/%X(?![\p{L}\d])/g,"%C").replace(/(?<![\p{L}\d])X(\s*\()(?=cytosine|xitôzin|xitozin)/giu,"C$1");return t}
+const TERMS="QUY ƯỚC THUẬT NGỮ (BẮT BUỘC, theo chương trình GDPT 2018 và sách giáo khoa hiện hành): dùng tên quốc tế đúng chính tả: DNA, RNA, mRNA, tRNA, rRNA, protein, enzyme, amino acid, nucleic acid, nucleotide, polypeptide, cellulose, glucose, fructose, sucrose, maltose, lactose, glycogen, lipid, phospholipid, cholesterol, carbohydrate, hormone, hemoglobin, ribosome, polymerase, adenine, thymine, guanine, cytosine, uracil. Các loại nucleotide kí hiệu A, T, G, C (C là cytosine, KHÔNG dùng kí hiệu X); nguyên tắc bổ sung: A–T, G–C (RNA: A–U, G–C). TUYỆT ĐỐI KHÔNG viết kiểu phiên âm cũ như: enzim, axit amin, ADN, ARN, prôtêin, xenlulôzơ, glucôzơ, nuclêôtit, ribôxôm, lipit, hoocmôn. Các thuật ngữ còn lại dùng tiếng Việt như trong sách giáo khoa (ti thể, lục lạp, nhiễm sắc thể, quang hợp, hô hấp tế bào...).";
 export default{
  async fetch(req,env){
   const allow=env.ALLOWED_ORIGIN||'https://phamducsn-nbk.github.io';
@@ -33,22 +42,49 @@ export default{
   if(!env.ANTHROPIC_API_KEY)return out({error:'Chưa cài ANTHROPIC_API_KEY'},500);
 
   let b;try{b=JSON.parse(await req.text())}catch(e){return out({error:'Dữ liệu không hợp lệ'},400)}
-  const q=cut(b.q,500).trim();if(!q)return out({error:'Thiếu câu hỏi'},400);
+  let stop='';
+  const call=async(system,messages,max)=>{
+   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+    headers:{'x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','content-type':'application/json'},
+    body:JSON.stringify({model:env.MODEL||MODEL,max_tokens:max,system:system+' '+TERMS,messages})});
+   if(!r.ok)throw new Error('upstream '+r.status);
+   const j=await r.json();stop=j.stop_reason||'';return termFix((j.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n').trim())};
 
+  /* ---- NHẬP ĐỀ: tách câu từ văn bản / giải câu thiếu đáp án ---- */
+  if(b.mode==='exam_parse'){
+   const solve=Array.isArray(b.solve)?b.solve.slice(0,8):null,text=cut(b.text,14000);
+   if(!solve&&!text.trim())return out({error:'Thiếu nội dung đề'},400);
+   try{
+    const user=solve?'SOLVE: hãy điền đáp án (và explanation) cho '+solve.length+' câu sau, giữ đúng thứ tự:\n'+JSON.stringify(solve):'TEXT của đề:\n'+text;
+    const t=await call(PARSE_SYSTEM,[{role:'user',content:user}],8000);
+    const m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('no json');
+    const j=JSON.parse(m[0]);if(!Array.isArray(j.questions))throw new Error('bad');
+    return out({questions:j.questions})}
+   catch(e){return out({error:'AI chưa đọc được đoạn đề này. Hãy thử đoạn ngắn hơn hoặc dùng “Tách câu theo quy tắc”.'},502)}}
+
+  /* ---- AI SINH ĐỀ: viết lại câu hỏi thành câu tương đương ---- */
+  if(b.mode==='variant'){
+   const qs=(Array.isArray(b.questions)?b.questions:[]).slice(0,8).map(q=>({type:q.type==='tf'?'tf':'mc',level:cut(q.level,20),question:cut(q.question,1200),
+     ...(q.type==='tf'?{items:(q.items||[]).slice(0,6).map(i=>({text:cut(i.text,500),answer:!!i.answer}))}:{options:(q.options||[]).slice(0,6).map(o=>cut(o,400)),answer:q.answer|0}),explanation:cut(q.explanation,500)}));
+   if(!qs.length)return out({error:'Thiếu câu hỏi'},400);
+   try{
+    const text=await call(VARIANT_SYSTEM,[{role:'user',content:'Lớp/môn: '+cut(b.grade,20)+'. Mã đề: '+cut(b.code,10)+'. Hãy viết lại '+qs.length+' câu sau thành các câu tương đương:\n'+JSON.stringify(qs)}],6000);
+    const m=text.match(/\{[\s\S]*\}/);if(!m)throw new Error('no json');
+    const j=JSON.parse(m[0]);if(!Array.isArray(j.questions))throw new Error('bad');
+    return out({questions:j.questions})}
+   catch(e){return out({error:'Không tạo được câu tương đương.'},502)}}
+
+  /* ---- Hỏi trợ lý AI ---- */
+  const q=cut(b.q,500).trim();if(!q)return out({error:'Thiếu câu hỏi'},400);
   const messages=[];
   (Array.isArray(b.history)?b.history.slice(-3):[]).forEach(h=>{
    const hq=cut(h&&h.q,500).trim(),ha=cut(h&&h.a,1500).trim();
    if(hq&&ha){messages.push({role:'user',content:hq});messages.push({role:'assistant',content:ha})}});
   messages.push({role:'user',content:'[Học sinh '+cut(b.grade,20)+', đang học bài "'+cut(b.lesson,120)+'"]\n'+q});
-
-  try{
-   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
-    headers:{'x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','content-type':'application/json'},
-    body:JSON.stringify({model:env.MODEL||MODEL,max_tokens:500,system:SYSTEM,messages})});
-   if(!r.ok)return out({error:'Trợ lý AI đang bận, thử lại sau.'},502);
-   const j=await r.json();
-   const text=(j.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n').trim();
+  try{let text=await call(SYSTEM,messages,1000);
+   /* nếu vẫn bị cắt do hết giới hạn: bỏ phần câu dở dang, giữ các câu trọn vẹn */
+   if(stop==='max_tokens'){const t=text.replace(/[^.!?…\n][^.!?…]*$/,'').trim();if(t.length>40)text=t}
    return out({answer:text||'Thầy/cô chưa có câu trả lời, con thử hỏi lại nhé.'})}
-  catch(e){return out({error:'Không kết nối được trợ lý AI.'},502)}
+  catch(e){return out({error:'Trợ lý AI đang bận, thử lại sau.'},502)}
  }
 };
