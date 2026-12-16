@@ -318,6 +318,10 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 
 .khoimg{display:block;max-width:100%;max-height:220px;margin:4px 0;border:1px solid #e2e8f0;border-radius:6px;background:#fff}
 .mxs .qimg{margin:3pt 0}.mxs .qimg img{display:block}
+/* ngân hàng: gán nhiều lớp, sửa ảnh */
+.pill.km{background:#eef2ff;border:1px solid #c7d2fe;font-size:12px;line-height:1.5;white-space:normal}
+.kieimgs{margin:4px 0}.kieit{display:inline-block;vertical-align:top;margin:0 8px 6px 0;max-width:100%}.kieit .row{gap:4px;margin-top:2px}
+#kie_cv{max-width:none}
 
 </style>
 </head>
@@ -1375,11 +1379,12 @@ async function impReadDocx(buf,withImgs){const td=new TextDecoder(),x=await unzi
   for(const m of p.getElementsByTagNameNS(MN,"t"))if(!t.includes(m.textContent))t+=" "+m.textContent;
   t=t.replace(/[ \t]+/g," ").trim();if(t||imgs.length)out.push(imgs.length?{t,mk,imgs}:{t,mk})}
  return out}
+function impJoin(a){let t="",px=null;a.forEach(z=>{if(px!==null&&!/\s$/.test(t)&&!/^\s/.test(z.s)&&(z.x-px)>0.18*(z.fs||10))t+=" ";t+=z.s;px=z.x+(z.w||0)});return t.replace(/\s+/g," ").trim()}
 async function impReadPdf(buf){const lib=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
  const pdf=await lib.getDocument({data:buf}).promise,out=[];
  for(let i=1;i<=pdf.numPages;i++){const c=await(await pdf.getPage(i)).getTextContent(),rows=[];
-  c.items.forEach(it=>{if(!it.str)return;const y=Math.round(it.transform[5]);let r=rows.find(z=>Math.abs(z.y-y)<=3);if(!r)rows.push(r={y,a:[]});r.a.push({x:it.transform[4],s:it.str})});
-  rows.sort((a,b)=>b.y-a.y).forEach(r=>{const t=r.a.sort((a,b)=>a.x-b.x).map(z=>z.s).join(" ").replace(/\s+/g," ").trim();if(t)out.push({t,mk:false})})}
+  c.items.forEach(it=>{if(!it.str)return;const y=Math.round(it.transform[5]);let r=rows.find(z=>Math.abs(z.y-y)<=3);if(!r)rows.push(r={y,a:[]});r.a.push({x:it.transform[4],s:it.str,w:it.width,fs:Math.abs(it.transform[3])||it.height||10})});
+  rows.sort((a,b)=>b.y-a.y).forEach(r=>{const t=impJoin(r.a.sort((a,b)=>a.x-b.x));if(t)out.push({t,mk:false,p:i})})}
  return out}
 function impLines(txt){return String(txt||"").split(/\r?\n/).map(s=>s.replace(/[ \t]+/g," ").trim()).filter(Boolean).map(t=>({t,mk:false}))}
 /* --- tách câu bằng quy tắc --- */
@@ -1407,7 +1412,7 @@ function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*
  return qs}
 /* --- AI --- */
 async function impAI(payload){const r=await fetch(aiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({mode:"exam_parse",...payload})}),j=await r.json();if(!r.ok||!Array.isArray(j.questions))throw new Error(j.error||"AI không trả kết quả");return j.questions}
-function impNorm(a){return a.filter(q=>q&&typeof q.question==="string").map(q=>{const o={type:q.type==="tf"?"tf":q.type==="es"?"es":"mc",question:impTxt(q.question),level:[1,2,3].includes(+q.level)?+q.level:2,explanation:impTxt(q.explanation||""),ok:true,ai:!!q.solved};
+function impNorm(a){return a.filter(q=>q&&typeof q.question==="string").map(q=>{const o={type:q.type==="tf"?"tf":q.type==="es"?"es":"mc",question:impTxt(q.question),level:[1,2,3].includes(+q.level)?+q.level:2,explanation:impTxt(q.explanation||""),ok:true,ai:!!q.solved,fig:q.figure&&[q.figure.x0,q.figure.y0,q.figure.x1,q.figure.y1].every(v=>Number.isFinite(+v))?q.figure:null};
   if(o.type==="mc"){o.options=(q.options||[]).map(impTxt);o.answer=Number.isInteger(q.answer)&&q.answer>=0&&q.answer<o.options.length?q.answer:-1;if(o.options.length<2)return null}
   else if(o.type==="tf"){o.items=(q.items||[]).map(i=>({text:impTxt(i.text),answer:typeof i.answer==="boolean"?i.answer:null}));if(o.items.length<2)return null}
   else o.answer_text=impTxt(q.answer_text||q.explanation||"");return o}).filter(Boolean)}
@@ -1416,17 +1421,17 @@ function impChunks(txt,n=9000){const parts=txt.split(/\n(?=\s*(?:Câu|CÂU|Bài|
 function impOpen(){IMP2={qs:[],g:EX.g,lesson:"",lv:2,busy:false,src:""};IMP2.lesson=(lessonsOf(EX.g)[0]||{}).id||"";impHome()}
 function impHome(){modal(`<h3>📂 Nhập đề từ file vào ngân hàng câu hỏi</h3>
  <p class="muted" style="margin-top:0">Dùng được cho <b>mọi môn</b>: hệ thống chỉ đọc cấu trúc “Câu 1… A. B. C. D.” / “a) b) c) d)”, không phụ thuộc nội dung. Sau khi nhập, các câu nằm trong ngân hàng nên dùng luôn được ma trận, trộn mã đề, đáp án và xuất Word.</p>
- <div class="row"><input type="file" id="imp_f" accept=".docx,.pdf,.txt"><button class="btn" onclick="impLoadFile()">📄 Đọc tệp</button></div>
+ <div class="row"><input type="file" id="imp_f" accept=".docx,.pdf,.txt,image/*"><button class="btn" onclick="impLoadFile()">📄 Đọc tệp</button></div>
  <p class="muted" style="margin:4px 0">• <b>Word (.docx)</b>: đọc trực tiếp; đáp án <u>gạch chân</u> hoặc tô <span style="color:red">đỏ</span> được nhận tự động. • <b>PDF có chữ</b>: cần internet để tải bộ đọc PDF. • <b>Google Docs / Drive</b>: mở tài liệu → Tệp → Tải xuống → Microsoft Word (.docx) rồi chọn ở đây, hoặc chọn tất cả (Ctrl+A), sao chép và dán vào ô bên dưới.</p>
  <textarea id="imp_t" rows="8" style="width:100%" placeholder="Hoặc dán nội dung đề vào đây…">${esc(IMP2.src)}</textarea>
  <div class="row" style="margin-top:8px"><button class="btn" onclick="impRun(false)">🔍 Tách câu hỏi (theo quy tắc)</button><button class="btn" style="background:#7c3aed" onclick="impRun(true)" ${aiUrl()?"":"disabled title='Chưa cài AI'"}>✨ AI tách câu &amp; soạn đáp án</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="imp_msg" class="muted" style="margin-top:6px"></div>`,true)}
 const impMsg=t=>{const m=$("imp_msg");if(m)m.innerHTML=t};
 async function impLoadFile(){const f=$("imp_f").files[0];if(!f)return toast("Hãy chọn một tệp","err");impMsg("⏳ Đang đọc tệp…");
- try{let lines;const n=f.name.toLowerCase();if(n.endsWith(".docx"))lines=await impReadDocx(await f.arrayBuffer());else if(n.endsWith(".pdf"))lines=await impReadPdf(await f.arrayBuffer());else lines=impLines(await f.text());
+ try{if(f.type.startsWith("image/")){const qs=await impFromImage(f,impMsg);if(!qs.length)throw new Error("AI không đọc được câu hỏi nào trong ảnh");IMP2.qs=qs;return impReview()}let lines;const n=f.name.toLowerCase();if(n.endsWith(".docx"))lines=await impReadDocx(await f.arrayBuffer());else if(n.endsWith(".pdf"))lines=await impReadPdf(await f.arrayBuffer());else lines=impLines(await f.text());
   IMP2.lines=lines;$("imp_t").value=lines.map(l=>l.t).join("\n");impMsg(`✅ Đã đọc ${lines.length} dòng. Bấm “Tách câu hỏi” hoặc “AI tách câu”.`)}
  catch(e){impMsg(`<span style="color:#b91c1c">Không đọc được: ${esc(e.message||e)}. Với PDF, hãy sao chép nội dung rồi dán vào ô bên dưới.</span>`)}}
 async function impRun(useAI){let txt=$("imp_t").value;IMP2.src=txt;if(!txt.trim())return toast("Chưa có nội dung đề","err");
- let lines=(IMP2.lines&&IMP2.lines.map(l=>l.t).join("\n")===txt)?IMP2.lines:impLines(txt);
+ let lines=(IMP2.lines&&IMP2.lines.map(l=>l.t).join("\n")===txt)?IMP2.lines:impLines(txt);lines=impClean(lines);txt=lines.map(l=>l.t).join("\n");
  if(!useAI){IMP2.qs=impParse(lines);if(!IMP2.qs.length)return impMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào. Đề cần bắt đầu bằng “Câu 1.”, phương án “A.”, ý đúng/sai “a)”. Thử bấm AI tách câu.</span>`);impReview();return}
  impMsg("⏳ AI đang đọc đề…");const ch=impChunks(txt),all=[];
  try{for(let i=0;i<ch.length;i++){impMsg(`⏳ AI đang đọc đề… (${i+1}/${ch.length})`);all.push(...impNorm(await impAI({text:ch[i]})))}
@@ -1460,6 +1465,34 @@ function impAdd(){if(!IMP2.lesson)return toast("Hãy chọn bài để thêm và
   if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else o.items=q.items.map(i=>({text:i.text,answer:!!i.answer}));
   if(validateQ(o).length)return;D.questions.push(o);n++});
  ess[IMP2.g]=ea;store.set("kh_exess",ess);saveD();closeModal();EX.codes=null;toast(`✅ Đã thêm ${n} câu vào ngân hàng${ne?` và ${ne} câu tự luận`:""}`);examRender()}
+
+/* ---------- làm sạch văn bản: chữ bị dãn cách, quảng cáo, link, tên người, watermark ---------- */
+const IMP_DIA=t=>t.length===1&&/\p{L}/u.test(t)&&/[^\x00-\x7F]/.test(t)&&!/^[đĐ]$/.test(t),IMP_FIN=/^(c|ch|m|n|ng|nh|p|t|a|i|u|o|y|e|ê)$/;
+function impUnspace(t){t=String(t).normalize("NFC");const tk=t.split(" ");if(tk.filter(IMP_DIA).length<3)return t;const o=[];let glue=false;
+ for(let i=0;i<tk.length;i++){const w=tk[i];if(IMP_DIA(w)&&o.length){o[o.length-1]+=w;glue=true;continue}
+  if(glue&&IMP_FIN.test(w.toLowerCase())&&!(tk[i+1]&&IMP_DIA(tk[i+1]))){o[o.length-1]+=w;glue=false;continue}glue=false;o.push(w)}
+ return o.join(" ")}
+const IMP_URL=/(?:https?:\/\/|www\.)[^\s)\]?,;"]+|(?<![\p{L}\d])[\w-]+\.(?:com|vn|net|org|info|edu\.vn|me|ly)(?![\p{L}\d])(?:\/[^\s)\]?,;"]*)?/giu,IMP_MAIL=/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,IMP_TEL=/(?<!\d)(?:\+?84|0)[\s.\-]?\d{2,3}[\s.\-]?\d{3}[\s.\-]?\d{3,4}(?!\d)/g,
+ IMP_STRONG=/(facebook|youtube|zalo|tiktok|telegram|instagram|fanpage|subscribe|hotline|fb\.com|messenger)/,IMP_WEAK=/^(giáo viên|gv|thầy|cô|người soạn|biên soạn|soạn bởi|sưu tầm|tổng hợp|tác giả|nguồn|liên hệ|đăng ký|tải (?:tài liệu|đề)|theo dõi|tham gia|admin|group|fanpage|page|website)\s*[:\-–]/i,IMP_KEEP=/^\s*(?:(?:Câu|CÂU|Bài|BÀI|Question)\s*\d+|[A-Da-d]\s*[.)])/;
+function impClean(lines){const cnt={},key=t=>bkNormT(t).replace(/\d+/g,"#").trim();
+ lines.forEach(L=>{const k=key(L.t);if(k.length>=6&&k.length<=90&&!IMP_KEEP.test(L.t))cnt[k]=(cnt[k]||0)+1});
+ return lines.map(L=>{if(L.imgs&&!L.t)return L;let t=impUnspace(L.t);const keep=IMP_KEEP.test(t),n=bkNormT(t);
+  if(!keep&&(cnt[key(L.t)]>=3))return null;
+  if(!keep&&IMP_WEAK.test(t))return null;
+  const strip=x=>x.replace(IMP_MAIL,"").replace(IMP_URL,"").replace(IMP_TEL,"").replace(/\s{2,}/g," ").trim();
+  if(IMP_STRONG.test(n)){const r=strip(t);if(!keep||r.length<15)return null;t=r}
+  else{const r=strip(t);if(r!==t.replace(/\s{2,}/g," ").trim()){if(!keep&&r.length<60)return null;t=r}}
+  if(!t&&!L.imgs)return null;return{...L,t}}).filter(Boolean)}
+function bkNormT(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d")}
+
+/* ---------- đọc câu hỏi từ ẢNH (cần AI) ---------- */
+async function impFromImage(file,onProg){if(!aiUrl())throw new Error("Cần cài trợ lý AI (Cloudflare Worker) để đọc ảnh.");
+ const bmp=await createImageBitmap(file),M=2600,sc=Math.min(1,M/Math.max(bmp.width,bmp.height)),full=document.createElement("canvas");full.width=Math.round(bmp.width*sc);full.height=Math.round(bmp.height*sc);const g=full.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,full.width,full.height);g.drawImage(bmp,0,0,full.width,full.height);
+ const s2=Math.min(1,1600/Math.max(full.width,full.height)),sm=document.createElement("canvas");sm.width=Math.round(full.width*s2);sm.height=Math.round(full.height*s2);sm.getContext("2d").drawImage(full,0,0,sm.width,sm.height);
+ const skey="im_"+newId();BKSRC[skey]=full.toDataURL("image/jpeg",0.88);let data=sm.toDataURL("image/jpeg",0.86);onProg&&onProg("AI đang đọc ảnh…");const qs=impNorm(await impAI({image:data}));
+ for(const q of qs){q.imgs=[];q.pgs=[{key:skey,p:1,r:{x:0,y:0,w:full.width,h:full.height}}];if(q.fig){const f=q.fig,x0=Math.max(0,Math.min(f.x0,f.x1))/1000*full.width,x1=Math.min(1000,Math.max(f.x0,f.x1))/1000*full.width,y0=Math.max(0,Math.min(f.y0,f.y1))/1000*full.height,y1=Math.min(1000,Math.max(f.y0,f.y1))/1000*full.height,w=x1-x0,h=y1-y0;
+   if(w>40&&h>40){const pad=10,sx=Math.max(0,x0-pad),sy=Math.max(0,y0-pad),sw=Math.min(full.width-sx,w+2*pad),sh=Math.min(full.height-sy,h+2*pad),c=document.createElement("canvas");c.width=sw;c.height=sh;c.getContext("2d").drawImage(full,sx,sy,sw,sh,0,0,sw,sh);const e=await bkEnhance(c);if(e){e.src={key:skey,r:{x:sx+e.box.x,y:sy+e.box.y,w:e.box.w,h:e.box.h}};q.imgs.push(e)}}}}
+ return qs}
 
 /* ---------- TRỘN ĐỀ TỪ FILE WORD → mã đề, bản in A4, .docx / PDF ---------- */
 const MXK="kh_mixdata",MXSK="kh_mixset",MXPX=3.7795;
@@ -1523,7 +1556,7 @@ function mxRender0(){const S=MX.set,qs=MX.qs,cnt=t=>qs.filter(q=>q.type===t).len
  const inp=(k,l,w,t)=>`<label class="mxl">${l}<input id="mxi_${k}" type="${t||"text"}" style="width:${w||"100%"}" value="${esc(S[k])}" onchange="mxSet('${k}',this.value,${t==="number"?1:0})"></label>`,chk=(k,l,r)=>`<label class="mxk"><input type="checkbox" ${S[k]?"checked":""} onchange="mxSet('${k}',this.checked);${r===false?"":"mxPreview()"}"> ${l}</label>`;
  $("mxo").innerHTML=`<div class="mxbar"><b>🔀 TRỘN ĐỀ TỪ FILE WORD</b><button class="btn sm" onclick="mxPreview()">🔄 Cập nhật xem trước</button><button class="btn blue sm" onclick="mxDocx()">⬇ Tải Word (.docx)</button><button class="btn warn sm" onclick="mxPdf()">🖨 In / Lưu PDF</button><button class="btn sm" style="background:#7c3aed" onclick="mxFit()">📐 Vừa khít</button><label style="margin-left:6px">Thu phóng <input type="range" min="40" max="130" value="${S.zoom}" oninput="mxSet('zoom',this.value,1);mxZoom()"></label><button class="btn g sm" style="margin-left:auto" onclick="mixClose()">✖ Đóng</button></div>
  <div class="mxbody"><div class="mxside">
-  <div class="mxbox"><b>① Tải đề Word lên</b><div class="row" style="margin:6px 0"><input type="file" id="mx_f" accept=".docx,.pdf,.txt"><button class="btn sm" onclick="mxLoad(false)">📄 Đọc</button></div><textarea id="mx_t" rows="3" style="width:100%" placeholder="hoặc dán nội dung đề…"></textarea><div class="row" style="margin-top:4px"><button class="btn sm" onclick="mxLoad(true)">Thêm từ ô dán</button>${qs.length?`<button class="btn sec sm" onclick="if(confirm('Xóa toàn bộ câu hỏi đang soạn?')){MX.qs=[];mxSave();mxRender()}">🗑 Xóa hết</button>`:""}</div><div id="mx_msg" class="muted"></div></div>
+  <div class="mxbox"><b>① Tải đề Word lên</b><div class="row" style="margin:6px 0"><input type="file" id="mx_f" accept=".docx,.pdf,.txt,image/*" multiple><button class="btn sm" onclick="mxLoad(false)">📄 Đọc</button></div><textarea id="mx_t" rows="3" style="width:100%" placeholder="hoặc dán nội dung đề…"></textarea><div class="row" style="margin-top:4px"><button class="btn sm" onclick="mxLoad(true)">Thêm từ ô dán</button>${qs.length?`<button class="btn sec sm" onclick="if(confirm('Xóa toàn bộ câu hỏi đang soạn?')){MX.qs=[];mxSave();mxRender()}">🗑 Xóa hết</button>`:""}</div><div id="mx_msg" class="muted"></div></div>
   <div class="mxbox"><b>② Thông tin đề</b>${inp("title","Tên đề")}${inp("subj","Môn")}<div class="row">${inp("time","Phút","60px","number")}${inp("year","Năm học","110px")}</div>${inp("dept","Sở/Phòng GD")}${inp("school","Trường")}</div>
   <div class="mxbox"><b>③ Trộn đề</b><div class="row">${inp("n","Số mã đề","70px","number")}${inp("start","Mã đầu","70px","number")}</div>${chk("keepFirst","Mã đầu giữ nguyên thứ tự (đề gốc)")}${chk("shQ","Đảo thứ tự câu trong từng phần")}${chk("shO","Đảo phương án A, B, C, D")}${chk("key","Kèm trang đáp án &amp; hướng dẫn chấm")}</div>
   <div class="mxbox"><b>④ Bố cục A4</b><div style="margin:4px 0"><b style="font-size:13px">Số trang mong muốn:</b><div id="mxpg">${mxPgHTML()}</div></div><div class="row">${inp("fs","Cỡ chữ (pt)","60px","number")}${inp("lh","Giãn dòng","60px","number")}${inp("mar","Lề (mm)","60px","number")}</div>${chk("two","Phần I chia 2 cột (tiết kiệm giấy)")}${chk("ruled","Kẻ dòng cho tự luận / trả lời ngắn")}<div class="row">${inp("lnEs","Dòng/tự luận","80px","number")}${inp("lnSa","Dòng/TLN","80px","number")}</div><div class="muted">Bỏ tích “Kẻ dòng” → khoảng trả lời tự giãn cho kín trang cuối.</div></div>
@@ -1554,9 +1587,9 @@ function mxFit2(){const S=MX.set,N=S.pages;if(!N||!MX.qs.length)return;S.gap=0;S
 function mxPages(n){MX.set.pages=n;if(!n){MX.fitMsg="";MX.set.gap=0}mxSave();if(n)mxFit2();mxRender()}
 function mxFit(){const S=MX.set,keep=S.fs;let best=null,pm=1e9;const c0=mxCodes()[0];for(let f=13;f>=11;f-=.5){S.fs=f;const n=mxLayout(c0).pages.length;if(n<pm){pm=n;best=f}}S.fs=best;mxSave();mxRender();toast(`✅ Chọn cỡ chữ ${best}pt (${pm} trang)`)}
 /* nạp đề */
-async function mxLoad(paste){const msg=t=>{$("mx_msg").innerHTML=t};let lines;try{if(paste){const t=$("mx_t").value;if(!t.trim())return msg("Chưa có nội dung");lines=impLines(t)}else{const f=$("mx_f").files[0];if(!f)return msg("Hãy chọn một tệp");msg("⏳ Đang đọc…");const n=f.name.toLowerCase();lines=n.endsWith(".docx")?await impReadDocx(await f.arrayBuffer(),true):n.endsWith(".pdf")?await impReadPdf(await f.arrayBuffer()):impLines(await f.text())}
-  const qs=impParse(lines);if(!qs.length)return msg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”). Có thể dùng nút AI ở mục Nhập đề.</span>`);msg("⏳ Đang xử lý hình…");
-  for(const q of qs){const o={id:newId(),type:q.type==="es"?"es":q.type,question:q.question,level:2,imgs:[]};for(const im of q.imgs||[]){if(!im.mime)continue;const e=await bkEnhance(im.bytes,{mime:im.mime});if(e){const k="u:"+newId();MX.imgData[k]=e.data;o.imgs.push({k,w:e.w,h:e.h})}}if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(q.explanation&&q.type!=="es")o.explanation=q.explanation;MX.qs.push(o)}mxSave();mxRender();$("mx_msg").innerHTML=`✅ Đã thêm ${qs.length} câu`}
+async function mxLoad(paste){const msg=t=>{$("mx_msg").innerHTML=t};let lines,imgQs=null;try{if(paste){const t=$("mx_t").value;if(!t.trim())return msg("Chưa có nội dung");lines=impLines(t)}else{const fs=[...($("mx_f").files||[])],f=fs[0];if(!f)return msg("Hãy chọn một tệp");msg("⏳ Đang đọc…");const n=f.name.toLowerCase();if(f.type.startsWith("image/")){imgQs=[];for(const x of fs)imgQs.push(...await impFromImage(x,t=>msg("⏳ "+t)))}else lines=n.endsWith(".docx")?await impReadDocx(await f.arrayBuffer(),true):n.endsWith(".pdf")?await impReadPdf(await f.arrayBuffer()):impLines(await f.text())}
+  const qs=imgQs||impParse(impClean(lines));if(!qs.length)return msg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”). Có thể dùng nút AI ở mục Nhập đề.</span>`);msg("⏳ Đang xử lý hình…");
+  for(const q of qs){const o={id:newId(),type:q.type==="es"?"es":q.type,question:q.question,level:2,imgs:[]};for(const im of q.imgs||[]){if(im.data){const k="u:"+newId();MX.imgData[k]=im.data;o.imgs.push({k,w:im.w,h:im.h});continue}if(!im.mime)continue;const e=await bkEnhance(im.bytes,{mime:im.mime});if(e){const k="u:"+newId();MX.imgData[k]=e.data;o.imgs.push({k,w:e.w,h:e.h})}}if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(q.explanation&&q.type!=="es")o.explanation=q.explanation;MX.qs.push(o)}mxSave();mxRender();$("mx_msg").innerHTML=`✅ Đã thêm ${qs.length} câu`}
  catch(e){msg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 
 function mxMatHTML(){const T=["mc","tf","sa","es"],cell=(t,l)=>{const a=mxAvail(t,l);if(!a)return `<td class="mz">–</td>`;const u=mxUse(t,l);return `<td><span class="mxst"><button onclick="mxMat('${t}',${l},-1)">−</button><b>${u}</b><button onclick="mxMat('${t}',${l},1)">+</button></span><div class="muted" style="font-size:11px">/${a}</div></td>`};
@@ -1622,7 +1655,7 @@ function mxDocx(){if(!MX.qs.length)return toast("Chưa có câu hỏi","err");mx
  download(zipBlob(F,"application/vnd.openxmlformats-officedocument.wordprocessingml.document"),`De-tron-${S.start}-${S.start+S.n-1}.docx`);toast("✅ Đã tải đề Word (.docx) – kiểm tra lại số trang trong Word")}
 
 /* ====== NGÂN HÀNG ĐỀ (chỉ giáo viên) · lưu trong Google Sheet · nhận diện hình ====== */
-let KHO={items:[],loaded:false,loading:false,f:{g:"",ch:"",lv:"",ty:"",q:""},sel:new Set(),page:0,img:{},imp:null};
+let KHO={items:[],khos:[],cur:"*",ed:null,loaded:false,loading:false,f:{g:"",ch:"",lv:"",ty:"",q:""},sel:new Set(),page:0,img:{},imp:null};
 const KLV=["","Biết","Hiểu","Vận dụng"],KTY={mc:"Trắc nghiệm",tf:"Đúng/Sai",sa:"Trả lời ngắn",es:"Tự luận"};
 const khoOn=()=>window.NET&&NET.on&&NET.on()&&NET.adminKey();
 /* ---------- xử lý ảnh: cắt lề trắng, phóng to, làm nét ---------- */
@@ -1630,20 +1663,24 @@ async function bkEnhance(src,opt){opt=opt||{};let bmp;try{if(src instanceof Uint
  const w0=bmp.width||bmp.naturalWidth,h0=bmp.height||bmp.naturalHeight;if(!w0||!h0)return null;let c=document.createElement("canvas");c.width=w0;c.height=h0;let x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,w0,h0);x.drawImage(bmp,0,0);
  const d=x.getImageData(0,0,w0,h0).data;let x0=w0,y0=h0,x1=-1,y1=-1;
  for(let y=0;y<h0;y++)for(let i=0,p=y*w0*4;i<w0;i++,p+=4){if(d[p]+d[p+1]+d[p+2]<735){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}}
- if(x1<0){x0=0;y0=0;x1=w0-1;y1=h0-1}const pad=8;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w0-1,x1+pad);y1=Math.min(h0-1,y1+pad);
- const cw=x1-x0+1,ch=y1-y0+1;let sc=cw<800?Math.min(3,800/cw):cw>1400?1400/cw:1;const W=Math.round(cw*sc),H=Math.round(ch*sc);
+ if(x1<0){x0=0;y0=0;x1=w0-1;y1=h0-1}if(opt.noTrim){x0=0;y0=0;x1=w0-1;y1=h0-1}const pad=opt.noTrim?0:8;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w0-1,x1+pad);y1=Math.min(h0-1,y1+pad);
+ const cw=x1-x0+1,ch=y1-y0+1;if(!opt.noJunk&&bkIsJunk(c,x0,y0,cw,ch))return null;let sc=cw<800?Math.min(3,800/cw):cw>1400?1400/cw:1;const W=Math.round(cw*sc),H=Math.round(ch*sc);
  const c2=document.createElement("canvas");c2.width=W;c2.height=H;const g=c2.getContext("2d",{willReadFrequently:true});g.fillStyle="#fff";g.fillRect(0,0,W,H);g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(c,x0,y0,cw,ch,0,0,W,H);
  /* làm nét nhẹ (unsharp mask 3x3) */
  if(opt.sharpen!==false&&W*H<2.5e6){const im=g.getImageData(0,0,W,H),s=im.data,o=new Uint8ClampedArray(s.length),amt=0.7;
   for(let y=0;y<H;y++)for(let i=0;i<W;i++){const p=(y*W+i)*4;for(let k=0;k<3;k++){let sum=0,n=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-1;dx<=1;dx++){const xx=i+dx;if(xx<0||xx>=W)continue;sum+=s[(yy*W+xx)*4+k];n++}}const v=s[p+k]+amt*(s[p+k]-sum/n);o[p+k]=v}o[p+3]=255}
   im.data.set(o);g.putImageData(im,0,0)}
- let data=c2.toDataURL("image/png");if(data.length>420000)data=c2.toDataURL("image/jpeg",0.9);return{data,w:W,h:H}}
+ let data=c2.toDataURL("image/png");if(data.length>420000)data=c2.toDataURL("image/jpeg",0.9);return{data,w:W,h:H,box:{x:x0,y:y0,w:cw,h:ch}}}
+/* mã QR / logo nhị phân vuông nhỏ → bỏ */
+function bkIsJunk(c,x0,y0,cw,ch){const ar=cw/ch;if(ar<0.85||ar>1.18||cw>900||cw<40)return false;const t=document.createElement("canvas");t.width=t.height=64;const g=t.getContext("2d",{willReadFrequently:true});g.imageSmoothingEnabled=false;g.fillStyle="#fff";g.fillRect(0,0,64,64);g.drawImage(c,x0,y0,cw,ch,0,0,64,64);const d=g.getImageData(0,0,64,64).data;let bin=0,blk=0,tr=0;
+ for(let y=0;y<64;y++){let prev=-1;for(let x=0;x<64;x++){const p=(y*64+x)*4,l=(d[p]+d[p+1]+d[p+2])/3;if(l<70||l>185)bin++;const b=l<128?1:0;if(b)blk++;if(prev>=0&&b!==prev)tr++;prev=b}}
+ return bin/4096>0.9&&blk/4096>0.25&&blk/4096<0.7&&tr/64>9}
 /* ---------- PDF: đọc chữ kèm vị trí, tự khoanh vùng hình ---------- */
 async function bkPdfLib(){const lib=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";return lib}
 async function bkReadPdf(buf){const lib=await bkPdfLib(),pdf=await lib.getDocument({data:buf.slice(0)}).promise,lines=[],pages=[];
  for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1}),c=await pg.getTextContent(),rects=[],rows=[];
-  c.items.forEach(it=>{if(!it.str||!it.str.trim())return;const hgt=Math.abs(it.transform[3])||it.height||10,yb=vp.height-it.transform[5],r={x:it.transform[4],y:yb-hgt,w:it.width,h:hgt*1.3,s:it.str};rects.push(r);let row=rows.find(z=>Math.abs(z.yb-yb)<=3);if(!row)rows.push(row={yb,a:[],y0:r.y,y1:r.y+r.h});row.a.push({x:r.x,s:it.str});row.y0=Math.min(row.y0,r.y);row.y1=Math.max(row.y1,r.y+r.h)});
-  rows.sort((a,b)=>a.yb-b.yb).forEach(r=>{const t=r.a.sort((a,b)=>a.x-b.x).map(z=>z.s).join(" ").replace(/\s+/g," ").trim();if(t)lines.push({t,mk:false,p,y0:r.y0,y1:r.y1})});
+  c.items.forEach(it=>{if(!it.str)return;const hgt=Math.abs(it.transform[3])||it.height||10,yb=vp.height-it.transform[5],r={x:it.transform[4],y:yb-hgt,w:it.width,h:hgt*1.3,s:it.str};if(it.str.trim())rects.push(r);let row=rows.find(z=>Math.abs(z.yb-yb)<=3);if(!row)rows.push(row={yb,a:[],y0:r.y,y1:r.y+r.h});row.a.push({x:r.x,s:it.str,w:it.width,fs:hgt});if(it.str.trim()){row.y0=Math.min(row.y0,r.y);row.y1=Math.max(row.y1,r.y+r.h)}});
+  rows.sort((a,b)=>a.yb-b.yb).forEach(r=>{const t=impJoin(r.a.sort((a,b)=>a.x-b.x));if(t)lines.push({t,mk:false,p,y0:r.y0,y1:r.y1})});
   pages[p]={w:vp.width,h:vp.height,rects}}
  return{lines,pages,pdf}}
 /* tìm vùng có hình trong dải [y0,y1] (đơn vị px của canvas) – bỏ qua mọi chữ đã biết vị trí */
@@ -1662,35 +1699,69 @@ async function bkCropPdf(P,lines,qs,onProg){const s=2.2,segs=[];
   const nx=qs[qi+1],nl=nx?lines[nx.i0]:null;Object.keys(per).forEach(pn=>{const sg=per[pn];sg.p=+pn;let end=P.pages[pn].h-28;if(nl&&nl.p===sg.p)end=nl.y0-1;sg.y1=Math.max(sg.y1,end);segs.push({qi,...sg})})});
  const byPage={};segs.forEach(z=>(byPage[z.p]=byPage[z.p]||[]).push(z));let done=0;
  for(const pn of Object.keys(byPage)){const pg=await P.pdf.getPage(+pn),vp=pg.getViewport({scale:s}),cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
-  for(const z of byPage[pn]){const figs=bkFigures(cv,P.pages[pn].rects,z.y0*s,z.y1*s,s);for(const f of figs){const c2=document.createElement("canvas");c2.width=f.w;c2.height=f.h;c2.getContext("2d").drawImage(cv,f.x,f.y,f.w,f.h,0,0,f.w,f.h);const e=await bkEnhance(c2);if(e)(qs[z.qi].imgs=qs[z.qi].imgs||[]).push(e)}}
+  const pkey="pg"+pn+"_"+newId();BKSRC[pkey]=cv.toDataURL("image/jpeg",0.82);byPage[pn].forEach(z=>{const q=qs[z.qi];(q.pgs=q.pgs||[]).push({key:pkey,p:+pn,r:{x:0,y:Math.max(0,z.y0*s-8),w:cv.width,h:Math.min(cv.height-Math.max(0,z.y0*s-8),(z.y1-z.y0)*s+16)}})});
+  for(const z of byPage[pn]){const figs=bkFigures(cv,P.pages[pn].rects,z.y0*s,z.y1*s,s);for(const f of figs){const mid=f.y+f.h/2;if(mid<cv.height*0.05||mid>cv.height*0.95)continue;const c2=document.createElement("canvas");c2.width=f.w;c2.height=f.h;c2.getContext("2d").drawImage(cv,f.x,f.y,f.w,f.h,0,0,f.w,f.h);const e=await bkEnhance(c2);if(e){e.src={key:pkey,r:{x:f.x+e.box.x,y:f.y+e.box.y,w:e.box.w,h:e.box.h}};(qs[z.qi].imgs=qs[z.qi].imgs||[]).push(e)}}}
   done++;if(onProg)onProg(done,Object.keys(byPage).length)}}
-/* ---------- phân loại lớp / chương / mức độ ---------- */
+/* ---------- phân loại lớp / chương / bài (nhiều lớp) ---------- */
 const bkNorm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/[^a-z0-9 ]/g," ");
-function bkToc(){return GR.map(([g,n])=>({g,name:n,chapters:chaptersOf(g).map(c=>c.name)}))}
-function bkRule(q,hint){const txt=bkNorm(q.question+" "+(q.options||[]).join(" ")+" "+(q.items||[]).map(i=>i.text).join(" ")),words=new Set(txt.split(" ").filter(w=>w.length>3));let best={g:hint||"",ci:0,sc:-1};
- GR.forEach(([g])=>{if(hint&&g!==hint)return;chaptersOf(g).forEach((c,ci)=>{let sc=0;bkNorm(c.name+" "+c.lessons.map(l=>l.name).join(" ")).split(" ").forEach(w=>{if(w.length>3&&words.has(w))sc++});if(sc>best.sc)best={g,ci,sc}})});
- const lv=/(tinh|van dung|giai thich|tai sao|du doan|so sanh|phan tich|giai|thiet ke|de xuat)/.test(txt)?3:/(neu|ke ten|nhan biet|la gi|thanh phan|khai niem|goi la)/.test(txt)?1:2;return{g:best.g||GR[0][0],ci:best.ci,lv,topic:""}}
+const BK_SYN=[["adn","dna"],["arn","rna"],["nuclêôtit|nuclêotit|nucleotit|nuclêôtít","nucleotide"],["axit nuclêic|axit nucleic|nucleic acid","nucleicacid"],["axit amin|amino acid","aminoacid"],["enzim","enzyme"],["lipit","lipid"],["xenlulôzơ|xenlulozơ|xenlulôzo|xenluloza","cellulose"],["glucôzơ|glucozơ|glucôzo|glucozo","glucose"],["ribôxôm|ribôxom|ribosom","ribosome"],["hoocmôn|hoocmon","hormone"],["prôtêin|protêin|prôtein","protein"]].map(([r,t])=>[new RegExp("(?<![\\p{L}\\d])(?:"+r+")(?![\\p{L}\\d])","gu"),t]);
+const BK_SHORT=new Set(["dna","rna","atp","nst","gen","co2","adn","arn"]);
+/* đặc trưng: từ đơn (≥4 ký tự, giữ dấu tiếng Việt) + cặp âm tiết liền kề (cụm từ); bỏ từ chung chung */
+const BK_GEN=new Set("các của giữa trong những được khi với cho một hai ba bốn này đó nào sau trên dưới theo từ về là và hoặc có không quá trình nguyên tắc phát biểu đúng sai nhận định câu hỏi đây bao nhiêu tổng số hãy biết thuộc loại gồm thành phần cấu tạo chức năng đặc điểm vai trò ứng dụng thực tế hiện tượng quan sát nghiên cứu khái niệm bài học hình cấu trúc biết nhất diễn yếu ảnh hưởng".split(" "));
+const BK_GENB=new Set(["nhân_tố","yếu_tố","diễn_ra","tế_bào_nào","ảnh_hưởng"]);
+const BK_BOOST=new Set(["dna","rna","atp","gene","nucleotide","nucleicacid","aminoacid","enzyme","protein","ribosome","cellulose","glucose","hormone","lipid","nst"]);
+function bkTok(s){let t=String(s||"").toLowerCase().normalize("NFC");BK_SYN.forEach(([re,r])=>{t=t.replace(re,r)});const w=t.replace(/[^\p{L}\d]+/gu," ").trim().split(" ").filter(Boolean),f=[];w.forEach((x,i)=>{const g=BK_GEN.has(x);if(!g&&(x.length>3||BK_SHORT.has(x)))f.push(x);if(i&&!g&&!BK_GEN.has(w[i-1])&&w[i-1].length>1&&x.length>1&&!BK_GENB.has(w[i-1]+"_"+x))f.push(w[i-1]+"_"+x)});return f}
+const bkShort=(s,n)=>{s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s};
+let BKIDX=null;
+function bkIndex(){const sig=GR.map(([g])=>chaptersOf(g).length+":"+lessonsOf(g).length).join(",");if(BKIDX&&BKIDX.sig===sig)return BKIDX;
+ const docs=[];GR.forEach(([g])=>chaptersOf(g).forEach((c,ci)=>{const ct=bkTok(c.name),ls=c.lessons.length?c.lessons:[{name:""}];ls.forEach((l,li)=>{const tk=new Map();ct.forEach(w=>tk.set(w,0.5));bkTok(l.name).forEach(w=>tk.set(w,1));docs.push({g,ci,li:c.lessons.length?li:-1,ch:c.name,ls:l.name||"",tk})})}));
+ const df={};docs.forEach(d=>d.tk.forEach((v,w)=>df[w]=(df[w]||0)+1));const N=docs.length||1,idf={};Object.keys(df).forEach(w=>idf[w]=df[w]/N>(w.includes("_")?0.2:0.06)?0:Math.log(1+N/df[w])*(BK_BOOST.has(w)?2:w.includes("_")?1.5:w.length>=6?1:0.7));return BKIDX={sig,docs,idf}}
+/* đối chiếu từ khóa của câu hỏi với tên chương/bài của TỪNG lớp → tối đa 4 gợi ý, mỗi lớp 1 bài */
+function bkMaps(q,hint){const X=bkIndex(),qt=new Set(bkTok(q.question+" "+(q.options||[]).join(" ")+" "+(q.items||[]).map(i=>i.text).join(" ")));if(["dna","rna","nucleotide","nucleicacid","protein","lipid","glucose","cellulose","aminoacid"].some(w=>qt.has(w)))qt.add("tử_sinh");const best={};
+ X.docs.forEach(d=>{if(hint&&d.g!==hint)return;let sc=0;const hit=[];d.tk.forEach((wt,w)=>{if(qt.has(w)){const v=(X.idf[w]||1)*wt;sc+=v;hit.push([w,v])}});if(sc>0&&(!best[d.g]||sc>best[d.g].sc))best[d.g]={d,sc,hit}});
+ const arr=Object.values(best).sort((a,b)=>b.sc-a.sc);if(!arr.length){const g=hint||GR[0][0],c=chaptersOf(g)[0]||{name:""};return[{g,ch:c.name,ls:"",src:"rule",why:"Chưa khớp từ khóa — hãy chọn lớp/bài"}]}
+ const S=arr[0].sc,thr=Math.max(4.5,S*0.5);return arr.filter((x,i)=>i===0||x.sc>=thr).slice(0,4).map(x=>({g:x.d.g,ch:x.d.ch,ls:x.d.ls,src:"rule",why:"Khớp từ khóa: "+bkWhy(x.hit)+(x.sc<4?" (độ tin cậy thấp — hãy kiểm tra)":"")}))}
+function bkWhy(hit){const w=hit.sort((a,b)=>b[1]-a[1]).map(h=>h[0]),bi=w.filter(x=>x.includes("_")),out=[];w.forEach(x=>{if(!x.includes("_")&&bi.some(y=>y.split("_").includes(x)))return;out.push(x.replace("_"," "))});return out.slice(0,4).join(", ")}
+function bkToc(){return GR.map(([g,n])=>({g,name:n,chapters:chaptersOf(g).map(c=>({n:bkShort(c.name,70),l:c.lessons.map(l=>bkShort(l.name,60))}))}))}
+function bkRule(q,hint){const txt=bkNorm(q.question+" "+(q.options||[]).join(" ")+" "+(q.items||[]).map(i=>i.text).join(" "));
+ const lv=/(tinh|van dung|giai thich|tai sao|du doan|so sanh|phan tich|giai|thiet ke|de xuat)/.test(txt)?3:/(neu|ke ten|nhan biet|la gi|thanh phan|khai niem|goi la)/.test(txt)?1:2;const maps=bkMaps(q,hint);return{maps,lv,topic:""}}
 async function bkClassify(list,hint,onProg){const res=list.map(q=>bkRule(q,hint));if(!aiUrl())return res;const toc=bkToc().filter(t=>!hint||t.g===hint);
  for(let s=0;s<list.length;s+=12){const ch=list.slice(s,s+12);onProg&&onProg(s,list.length);try{const r=await fetch(aiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({mode:"classify",toc,items:ch.map((q,k)=>({i:s+k,text:q.question+" "+(q.options||[]).map((o,i)=>"ABCD"[i]+". "+o).join(" ")}))})}),j=await r.json();
-  (j.items||[]).forEach(it=>{const t=res[it.i];if(!t)return;if(it.g&&GR.some(x=>x[0]===it.g)&&(!hint||it.g===hint)){t.g=it.g;const n=chaptersOf(it.g).length;t.ci=Number.isInteger(+it.ch)&&+it.ch>=0&&+it.ch<n?+it.ch:t.ci}if([1,2,3].includes(+it.lv))t.lv=+it.lv;t.topic=String(it.topic||"").slice(0,60);t.ai=true})}catch(e){}}
+  (j.items||[]).forEach(it=>{const t=res[it.i];if(!t)return;const am=[];const cand=Array.isArray(it.maps)&&it.maps.length?it.maps:(it.g?[{g:it.g,ch:it.ch,ls:-1}]:[]);
+   cand.forEach(m=>{if(!m||!GR.some(x=>x[0]===m.g)||(hint&&m.g!==hint)||am.some(a=>a.g===m.g))return;const chs=chaptersOf(m.g),ci=Number.isInteger(+m.ch)&&+m.ch>=0&&+m.ch<chs.length?+m.ch:0,c=chs[ci];if(!c)return;const li=Number.isInteger(+m.ls)&&+m.ls>=0&&+m.ls<c.lessons.length?+m.ls:-1;am.push({g:m.g,ch:c.name,ls:li>=0?c.lessons[li].name:"",src:"ai",why:"AI đối chiếu chương trình"+(it.topic?": "+String(it.topic).slice(0,50):"")})});
+   if(am.length){const extra=t.maps.filter(r=>!am.some(a=>a.g===r.g));t.maps=[...am,...extra].slice(0,4)}
+   if([1,2,3].includes(+it.lv))t.lv=+it.lv;t.topic=String(it.topic||"").slice(0,60);t.ai=true})}catch(e){}}
  return res}
 /* ---------- giao diện kho ---------- */
-async function khoLoad(force){if(KHO.loading||(KHO.loaded&&!force))return;KHO.loading=true;try{const r=await NET.post("bank_list",{},true);if(!r||!r.ok)throw new Error(r&&r.error||"lỗi");KHO.items=r.items||[];KHO.loaded=true}catch(e){toast("Không tải được ngân hàng đề: "+(e.message==="noconfig"?"chưa kết nối Google Sheet":e.message),"err")}KHO.loading=false;khoRender()}
-function khoFiltered(){const f=KHO.f,q=bkNorm(f.q).trim();return KHO.items.filter(i=>(!f.g||i.grade===f.g)&&(!f.ch||i.chapter===f.ch)&&(!f.lv||+i.level===+f.lv)&&(!f.ty||i.type===f.ty)&&(!q||bkNorm(i.q.question+" "+i.topic).includes(q)))}
+const BKSRC={};
+const khoOf=i=>(i.q&&i.q.kho)||"chung",khoName=id=>id==="chung"?"Kho chung":((KHO.khos.find(k=>k.id===id)||{}).name||"Kho đã xóa");
+const khoMaps=i=>i.q&&i.q.maps&&i.q.maps.length?i.q.maps:[{g:i.grade,ch:i.chapter,ls:""}];
+const kmIcon=m=>m.src==="ai"?"🤖":m.src==="rule"?"📖":"✋";
+const kmChip=(m,x)=>`<span class="pill km" title="${esc(m.why||"")}">${x===undefined?"":kmIcon(m)+" "}${esc(gName(m.g))} › ${esc(bkShort(m.ch,38))}${m.ls?" › "+esc(bkShort(m.ls,42)):""}${x||""}</span>`;
+async function khoLoad(force){if(KHO.loading||(KHO.loaded&&!force))return;KHO.loading=true;try{const r=await NET.post("bank_list",{},true);if(!r||!r.ok)throw new Error(r&&r.error||"lỗi");KHO.items=[];KHO.khos=[];(r.items||[]).forEach(i=>{if(i.type==="_kho")KHO.khos.push({id:i.id,name:(i.q&&i.q.name)||"Kho",desc:(i.q&&i.q.desc)||""});else KHO.items.push(i)});KHO.loaded=true}catch(e){toast("Không tải được ngân hàng đề: "+(e.message==="noconfig"?"chưa kết nối Google Sheet":e.message),"err")}KHO.loading=false;khoRender()}
+function khoFiltered(){const f=KHO.f,q=bkNorm(f.q).trim();return KHO.items.filter(i=>(KHO.cur==="*"||khoOf(i)===KHO.cur)&&(!f.g||khoMaps(i).some(m=>m.g===f.g&&(!f.ch||m.ch===f.ch)))&&(!f.lv||+i.level===+f.lv)&&(!f.ty||i.type===f.ty)&&(!q||bkNorm(i.q.question+" "+i.topic).includes(q)))}
 function khoRender(){const m=$("main");if(!khoOn()){m.innerHTML=`<div class="card"><h2>🏦 NGÂN HÀNG ĐỀ</h2><div class="fb hint">Cần kết nối <b>Google Sheet</b> và nhập <b>khóa quản trị</b> (mục Xuất bản → Kết nối) để lưu ngân hàng đề riêng cho giáo viên. Học sinh không xem được.</div></div>`;return}
  if(!KHO.loaded){m.innerHTML=`<div class="card"><h2>🏦 NGÂN HÀNG ĐỀ</h2><p class="muted">⏳ Đang tải…</p></div>`;khoLoad();return}
+ if(KHO.cur!=="*"&&KHO.cur!=="chung"&&!KHO.khos.some(k=>k.id===KHO.cur))KHO.cur="*";
  const f=KHO.f,all=KHO.items,list=khoFiltered(),per=20,pages=Math.max(1,Math.ceil(list.length/per));if(KHO.page>=pages)KHO.page=0;const show=list.slice(KHO.page*per,KHO.page*per+per);
- const cnt={};all.forEach(i=>{const k=i.grade;cnt[k]=cnt[k]||[0,0,0,0];cnt[k][+i.level||2]++;cnt[k][0]++});
+ const nk={"*":all.length,chung:0};KHO.khos.forEach(k=>nk[k.id]=0);all.forEach(i=>{const k=khoOf(i);nk[k]=(nk[k]||0)+1});
+ const cnt={};list.forEach(i=>{const seen=new Set();khoMaps(i).forEach(mp=>{if(seen.has(mp.g))return;seen.add(mp.g);const c=cnt[mp.g]=cnt[mp.g]||[0,0,0,0];c[+i.level||2]++;c[0]++})});
  const opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+ const tab=(id,name)=>`<button class="btn sm ${KHO.cur===id?"":"sec"}" onclick="KHO.cur='${id}';KHO.page=0;KHO.sel.clear();khoRender()">${esc(name)} (${nk[id]||0})</button>`;
+ const ck=KHO.khos.find(k=>k.id===KHO.cur);
  m.innerHTML=`<div class="card"><h2>🏦 NGÂN HÀNG ĐỀ <span class="muted" style="font-size:14px">(${all.length} câu · chỉ giáo viên)</span></h2>
+ <div class="row" style="margin-bottom:6px">${tab("*","📚 Tất cả")}${tab("chung","Kho chung")}${KHO.khos.map(k=>tab(k.id,"🗂 "+k.name)).join("")}<button class="btn sm" style="background:#16a34a" onclick="khoNewOpen('page')">➕ TẠO MỚI</button></div><div id="kn_page"></div>
+ ${ck?`<div class="row muted" style="margin-bottom:6px">${ck.desc?`<span>Đối tượng: <b>${esc(ck.desc)}</b></span>`:""}<button class="btn sec sm" onclick="khoRen()">✏ Đổi tên / mô tả</button><button class="btn warn sm" onclick="khoKhoDel()">🗑 Xóa kho này</button></div>`:""}
  <div class="row" style="margin-bottom:8px"><button class="btn" onclick="khoImport()">⬆ Tải tài liệu vào ngân hàng</button><button class="btn" style="background:#7c3aed" onclick="khoToMix()">🔀 Đưa câu đã chọn vào Trộn đề</button><button class="btn sec" onclick="khoLoad(true)">🔄 Tải lại</button><button class="btn warn sm" onclick="khoDel()">🗑 Xóa câu đã chọn</button></div>
- <table class="mxmt" style="margin-bottom:10px"><tr><th>Lớp</th><th>Biết</th><th>Hiểu</th><th>Vận dụng</th><th>Tổng</th></tr>${Object.keys(cnt).map(g=>`<tr><td class="h">${esc(gName(g))}</td><td>${cnt[g][1]}</td><td>${cnt[g][2]}</td><td>${cnt[g][3]}</td><td><b>${cnt[g][0]}</b></td></tr>`).join("")||'<tr><td colspan="5" class="muted">Chưa có câu hỏi.</td></tr>'}</table>
+ <table class="mxmt" style="margin-bottom:4px"><tr><th>Lớp</th><th>Biết</th><th>Hiểu</th><th>Vận dụng</th><th>Tổng</th></tr>${Object.keys(cnt).map(g=>`<tr><td class="h">${esc(gName(g))}</td><td>${cnt[g][1]}</td><td>${cnt[g][2]}</td><td>${cnt[g][3]}</td><td><b>${cnt[g][0]}</b></td></tr>`).join("")||'<tr><td colspan="5" class="muted">Chưa có câu hỏi.</td></tr>'}</table>
+ <div class="muted" style="font-size:12px;margin-bottom:8px">Câu gán cho nhiều lớp được đếm ở mỗi lớp đó.</div>
  <div class="row" style="margin-bottom:8px"><select onchange="KHO.f.g=this.value;KHO.f.ch='';KHO.page=0;khoRender()"><option value="">Tất cả các lớp</option>${opt(GR.map(([g,n])=>[g,n]),f.g)}</select>
  <select onchange="KHO.f.ch=this.value;KHO.page=0;khoRender()" ${f.g?"":"disabled"}><option value="">Tất cả chương</option>${f.g?opt(chaptersOf(f.g).map(c=>[c.name,c.name]),f.ch):""}</select>
  <select onchange="KHO.f.lv=this.value;KHO.page=0;khoRender()"><option value="">Mọi mức độ</option>${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],f.lv)}</select>
  <select onchange="KHO.f.ty=this.value;KHO.page=0;khoRender()"><option value="">Mọi dạng</option>${opt(Object.entries(KTY),f.ty)}</select>
  <input type="search" placeholder="Tìm trong câu hỏi…" value="${esc(f.q)}" onchange="KHO.f.q=this.value;KHO.page=0;khoRender()" style="min-width:180px"></div>
- <div class="row" style="margin-bottom:6px"><label><input type="checkbox" onchange="khoSelAll(this.checked)"> Chọn tất cả ${list.length} câu đang lọc</label><span class="muted">Đã chọn: <b>${KHO.sel.size}</b></span></div>
+ <div class="row" style="margin-bottom:6px"><label><input type="checkbox" onchange="khoSelAll(this.checked)"> Chọn tất cả ${list.length} câu đang lọc</label><span class="muted">Đã chọn: <b>${KHO.sel.size}</b></span>
+  <select onchange="khoMove(this.value);this.value=''"><option value="">📂 Chuyển câu đã chọn sang kho…</option><option value="chung">Kho chung</option>${KHO.khos.map(k=>`<option value="${esc(k.id)}">${esc(k.name)}</option>`).join("")}</select></div>
  ${show.map(i=>khoCard(i)).join("")||'<div class="empty">Không có câu nào.</div>'}
  <div class="row" style="margin-top:8px"><button class="btn sec sm" onclick="KHO.page=Math.max(0,KHO.page-1);khoRender()">◀</button><span>Trang ${KHO.page+1}/${pages}</span><button class="btn sec sm" onclick="KHO.page=Math.min(${pages-1},KHO.page+1);khoRender()">▶</button></div></div>`;
  khoImgs(show)}
@@ -1699,7 +1770,80 @@ function khoCard(i){const q=i.q||{},sel=KHO.sel.has(i.id);let b="";
  if(q.type==="mc"||i.type==="mc")b=(q.options||[]).map((o,k)=>`<div style="${q.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(o)}</div>`).join("");
  else if(i.type==="tf")b=(q.items||[]).map((it,k)=>`<div>${"abcd"[k]}) ${esc(it.text)} → <b>${it.answer==null?"?":it.answer?"Đúng":"Sai"}</b></div>`).join("");
  else if(q.answer_text)b=`<div class="muted">Đáp án: ${esc(q.answer_text)}</div>`;
- return `<div class="card" style="padding:8px;margin-bottom:6px;${sel?"border:2px solid #7c3aed":""}"><div class="row"><label><input type="checkbox" ${sel?"checked":""} onchange="khoSel('${i.id}',this.checked)"> <span class="pill">${esc(gName(i.grade))}</span> <span class="pill">${esc(String(i.chapter||"").slice(0,40))}</span> <span class="pill">${KLV[+i.level]||""}</span> <span class="pill">${KTY[i.type]||i.type}</span></label>${i.topic?`<span class="muted">${esc(i.topic)}</span>`:""}${i.src?`<span class="muted" style="margin-left:auto">${esc(i.src)}</span>`:""}</div><div style="margin:4px 0">${br(q.question||"")}</div>${khoImgHTML(q)}${b}</div>`}
+ return `<div class="card" style="padding:8px;margin-bottom:6px;${sel?"border:2px solid #7c3aed":""}"><div class="row"><label><input type="checkbox" ${sel?"checked":""} onchange="khoSel('${i.id}',this.checked)"> <span class="pill">${KLV[+i.level]||""}</span> <span class="pill">${KTY[i.type]||i.type}</span>${KHO.cur==="*"?` <span class="pill" style="background:#ecfdf5">🗂 ${esc(khoName(khoOf(i)))}</span>`:""}</label><button class="btn sec sm" style="margin-left:auto" onclick="khoEdit('${i.id}')">✏ SỬA</button></div><div class="row" style="margin:3px 0">${khoMaps(i).map(m=>kmChip(m)).join(" ")}</div>${i.topic||i.src?`<div class="muted" style="font-size:12px">${esc(i.topic||"")}${i.topic&&i.src?" · ":""}${esc(i.src||"")}</div>`:""}<div style="margin:4px 0">${br(q.question||"")}</div>${khoImgHTML(q)}${b}</div>`}
+/* ----- quản lý kho ----- */
+function khoNewOpen(ctx){const e=$("kn_"+ctx);if(!e)return;e.innerHTML=`<div class="fb hint" style="margin-bottom:8px"><b>➕ Tạo kho mới</b><div class="row" style="margin-top:6px"><input type="text" id="kn_name" placeholder="Tên kho, VD: HSG Sinh 9" maxlength="40" style="min-width:200px"><input type="text" id="kn_desc" placeholder="Đối tượng / ghi chú, VD: HS giỏi lớp 9" maxlength="80" style="min-width:220px"><button class="btn sm" onclick="khoNewGo('${ctx}')">Tạo kho</button><button class="btn sec sm" onclick="$('kn_${ctx}').innerHTML=''">Hủy</button></div></div>`;const n=$("kn_name");n&&n.focus()}
+async function khoKhoPut(k){const r=await NET.post("bank_put",{items:[{id:k.id,grade:"",chapter:"",level:1,type:"_kho",topic:"",src:"",q:{name:k.name,desc:k.desc}}]},true);if(!r||!r.ok)throw new Error("Không lưu được kho")}
+async function khoNewGo(ctx){const name=($("kn_name").value||"").trim(),desc=($("kn_desc").value||"").trim();if(name.length<2)return toast("Hãy nhập tên kho","err");if(/^(kho chung|tất cả)$/i.test(name)||KHO.khos.some(k=>k.name.toLowerCase()===name.toLowerCase()))return toast("Tên kho đã có","err");
+ const k={id:"kho_"+newId(),name,desc};try{await khoKhoPut(k);KHO.khos.push(k);toast("✅ Đã tạo kho “"+name+"”");if(ctx==="imp"){KHO.imp.kho=k.id;khoImpReview()}else{KHO.cur=k.id;khoRender()}}catch(e){toast(e.message||"Lỗi","err")}}
+async function khoRen(){const k=KHO.khos.find(x=>x.id===KHO.cur);if(!k)return;const n=prompt("Tên kho:",k.name);if(n===null)return;const d=prompt("Đối tượng / ghi chú:",k.desc||"");if(d===null)return;if(n.trim().length<2)return toast("Tên kho quá ngắn","err");const o={...k,name:n.trim(),desc:d.trim()};try{await khoKhoPut(o);Object.assign(k,o);khoRender()}catch(e){toast(e.message,"err")}}
+async function khoKhoDel(){const k=KHO.khos.find(x=>x.id===KHO.cur);if(!k)return;const n=KHO.items.filter(i=>khoOf(i)===k.id).length;if(n)return toast(`Kho còn ${n} câu. Hãy chuyển sang kho khác hoặc xóa các câu trước.`,"err");if(!confirm(`Xóa kho “${k.name}”?`))return;try{const r=await NET.post("bank_del",{ids:[k.id],imgs:[]},true);if(!r||!r.ok)throw new Error("Không xóa được");KHO.khos=KHO.khos.filter(x=>x.id!==k.id);KHO.cur="*";khoRender()}catch(e){toast(e.message,"err")}}
+async function khoMove(to){if(!to)return;const its=KHO.items.filter(i=>KHO.sel.has(i.id));if(!its.length)return toast("Hãy tích chọn câu cần chuyển","err");
+ try{for(let s=0;s<its.length;s+=15){const ch=its.slice(s,s+15).map(i=>{const q={...i.q};if(to==="chung")delete q.kho;else q.kho=to;return{id:i.id,grade:i.grade,chapter:i.chapter,level:i.level,type:i.type,topic:i.topic,src:i.src,q}});const r=await NET.post("bank_put",{items:ch},true);if(!r||!r.ok)throw new Error("Không chuyển được");ch.forEach(c=>{const it=KHO.items.find(x=>x.id===c.id);if(it)it.q=c.q})}
+  KHO.sel.clear();toast(`✅ Đã chuyển ${its.length} câu sang “${khoName(to)}”`);khoRender()}catch(e){toast(e.message,"err")}}
+/* ----- gán nhiều lớp / chương / bài ----- */
+const kmGet=(ctx,i)=>ctx==="ed"?KHO.ed.q:KHO.imp.qs[i];
+function kmRe(ctx){ctx==="ed"?khoEditRender():khoImpReview()}
+function kmSync(q){const m=q.maps&&q.maps[0];q.grade=m?m.g:"";q.chapter=m?m.ch:""}
+function kmDel(ctx,i,k){const q=kmGet(ctx,i);q.maps.splice(k,1);kmSync(q);kmRe(ctx)}
+function kmOpen(ctx,i){const q=kmGet(ctx,i);q._add=q._add?null:{g:(q.maps[0]&&q.maps[0].g)||GR[0][0],ci:0,li:-1};kmRe(ctx)}
+function kmSet(ctx,i,f,v){const a=kmGet(ctx,i)._add;if(f==="g"){a.g=v;a.ci=0;a.li=-1}else if(f==="ci"){a.ci=+v;a.li=-1}else a.li=+v;kmRe(ctx)}
+function kmAdd(ctx,i){const q=kmGet(ctx,i),a=q._add,c=chaptersOf(a.g)[a.ci];if(!c)return;const m={g:a.g,ch:c.name,ls:a.li>=0&&c.lessons[a.li]?c.lessons[a.li].name:"",src:"user",why:"Thầy/cô chọn"};if(!q.maps.some(x=>x.g===m.g&&x.ch===m.ch&&x.ls===m.ls))q.maps.push(m);q._add=null;kmSync(q);kmRe(ctx)}
+function kmHTML(ctx,i){const q=kmGet(ctx,i),mp=q.maps||[],a=q._add,ph=mp.filter(m=>m.why&&m.src!=="user").map(m=>`${esc(gName(m.g))}: ${esc(m.why)}`);
+ let f="";if(a){const cs=chaptersOf(a.g),c=cs[a.ci]||cs[0],o=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+  f=`<div class="row" style="margin-top:4px"><select onchange="kmSet('${ctx}',${i},'g',this.value)">${o(GR.map(([g,n])=>[g,n]),a.g)}</select><select style="max-width:240px" onchange="kmSet('${ctx}',${i},'ci',this.value)">${o(cs.map((x,k)=>[k,x.name]),a.ci)}</select><select style="max-width:260px" onchange="kmSet('${ctx}',${i},'li',this.value)"><option value="-1">Cả chương</option>${o((c?c.lessons:[]).map((l,k)=>[k,l.name]),a.li)}</select><button class="btn sm" onclick="kmAdd('${ctx}',${i})">Gán</button></div>`}
+ return `<div class="row" style="margin:3px 0">${mp.map((m,k)=>kmChip(m,` <a onclick="kmDel('${ctx}',${i},${k})" style="cursor:pointer;color:#b91c1c" title="Bỏ gán">✕</a>`)).join(" ")||'<span style="color:#b91c1c">⚠ Chưa gán lớp/bài</span>'}<button class="btn sec sm" onclick="kmOpen('${ctx}',${i})">${a?"Đóng":"➕ Gán thêm lớp/bài"}</button></div>${f}${ph.length?`<div class="muted" style="font-size:12px">🔎 ${ph.join(" · ")}</div>`:""}`}
+/* ----- SỬA ẢNH / THAY THẾ ----- */
+const KIE={s:null};
+const kieLoad=u=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error("Không mở được ảnh"));im.src=u});
+function kieCanvas(src){const M=2600,w0=src.naturalWidth||src.width,h0=src.naturalHeight||src.height,sc=Math.min(1,M/Math.max(w0,h0)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w0*sc));c.height=Math.max(1,Math.round(h0*sc));const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(src,0,0,c.width,c.height);return c}
+function kieReg(c){const key="ed_"+newId();BKSRC[key]=c.toDataURL("image/jpeg",0.9);return key}
+function kiePick(){return new Promise(res=>{const el=document.createElement("input");el.type="file";el.accept="image/*";el.style.display="none";document.body.appendChild(el);el.onchange=()=>{res(el.files[0]||null);el.remove()};el.addEventListener("cancel",()=>{res(null);el.remove()});el.click()})}
+function kieHTML(ctx,i){const q=kmGet(ctx,i);return `<div class="kieimgs">${(q.imgs||[]).map((m,k)=>`<div class="kieit"><img class="khoimg" src="${m.data}" alt="hình"><div class="row"><button class="btn sm sec" onclick="kieOpen('${ctx}',${i},${k})">✂ SỬA ẢNH</button><button class="btn sm sec" onclick="kieRep('${ctx}',${i},${k})">🔁 THAY THẾ</button><button class="btn sm warn" onclick="kieDel('${ctx}',${i},${k})">🗑 Bỏ</button></div></div>`).join("")}<div class="row"><button class="btn sm sec" onclick="kieAdd('${ctx}',${i})">＋ Thêm ảnh (tải lên)</button>${q.pgs&&q.pgs.length?`<button class="btn sm sec" onclick="kieOpen('${ctx}',${i},-1)">✂ Cắt từ trang/ảnh gốc</button>`:""}</div></div>`}
+function kieKeep(){const l=$("kr_list"),mb=document.querySelector(".mb");KHO._sc=l?l.scrollTop:0;KHO._sm=mb?mb.scrollTop:0}
+function kieDel(ctx,i,k){kieKeep();kmGet(ctx,i).imgs.splice(k,1);kmRe(ctx)}
+async function kieRep(ctx,i,k){const f=await kiePick();if(!f)return;kieKeep();try{const bmp=await createImageBitmap(f),cv=kieCanvas(bmp),key=kieReg(cv),e=await bkEnhance(cv,{noJunk:true});if(!e)throw 0;const m=kmGet(ctx,i).imgs[k];Object.assign(m,{data:e.data,w:e.w,h:e.h,edited:true,src:{key,r:{...e.box}}});kmRe(ctx)}catch(x){toast("Không đọc được ảnh","err")}}
+async function kieAdd(ctx,i){const f=await kiePick();if(!f)return;kieKeep();try{const bmp=await createImageBitmap(f),cv=kieCanvas(bmp),key=kieReg(cv),e=await bkEnhance(cv,{noJunk:true});if(!e)throw 0;const q=kmGet(ctx,i);(q.imgs=q.imgs||[]).push({data:e.data,w:e.w,h:e.h,edited:true,src:{key,r:{...e.box}}});kmRe(ctx)}catch(x){toast("Không đọc được ảnh","err")}}
+async function kieOpen(ctx,i,k){kieKeep();const q=kmGet(ctx,i),m=k>=0?q.imgs[k]:null,srcs=[];
+ if(m)srcs.push(m.src&&BKSRC[m.src.key]?{label:"Ảnh gốc của hình này",key:m.src.key,r:{...m.src.r}}:{label:"Ảnh hiện tại",key:null,url:m.data});
+ (q.pgs||[]).forEach(p=>{if(BKSRC[p.key]&&!srcs.some(s=>s.key===p.key))srcs.push({label:p.p>0&&String(p.key).startsWith("pg")?"Trang "+p.p+" của PDF":"Ảnh/tài liệu gốc",key:p.key,r:{...p.r}})});
+ if(!srcs.length)return toast("Không có ảnh nguồn để cắt","err");
+ KIE.s={ctx,i,k,srcs,si:0,zoom:1,br:0,ct:0};await kieSetSrc(0,true);kieShell()}
+async function kieSetSrc(si,first){const s=KIE.s,sr=s.srcs[si],img=await kieLoad(sr.url||BKSRC[sr.key]);s.si=si;s.work=kieCanvas(img);const kx=s.work.width/(img.naturalWidth||img.width);s.srcKey=sr.key;s.dirty=!sr.key||kx!==1;
+ s.rect=sr.r?{x:sr.r.x*kx,y:sr.r.y*kx,w:sr.r.w*kx,h:sr.r.h*kx}:{x:0,y:0,w:s.work.width,h:s.work.height};s.rect0={...s.rect};kieClamp();if(!first){kieLayout();kieDraw();kiePrev()}}
+function kieClamp(){const s=KIE.s,W=s.work.width,H=s.work.height,r=s.rect;r.x=Math.max(0,Math.min(r.x,W-16));r.y=Math.max(0,Math.min(r.y,H-16));r.w=Math.max(16,Math.min(r.w,W-r.x));r.h=Math.max(16,Math.min(r.h,H-r.y))}
+function kieShell(){const s=KIE.s;modal(`<h3>✂ SỬA ẢNH</h3><div class="muted" style="margin-bottom:6px">Kéo trong khung tím để di chuyển; kéo các chấm ở cạnh/góc để đổi kích thước; kéo ra ngoài khung để vẽ khung mới. Bấm “Áp dụng” để lấy phần trong khung.</div>
+ <div class="row" style="margin-bottom:6px">${s.srcs.length>1?`<select id="kie_src" onchange="kieSetSrc(+this.value)">${s.srcs.map((x,j)=>`<option value="${j}" ${j===s.si?"selected":""}>${esc(x.label)}</option>`).join("")}</select>`:`<span class="pill">${esc(s.srcs[0].label)}</span>`}<button class="btn sec sm" onclick="kieRot()">↻ Xoay 90°</button><button class="btn sec sm" onclick="kieReset()">⟲ Đặt lại khung</button><button class="btn sec sm" onclick="kieRepl()">🔁 Dùng ảnh khác…</button><button class="btn sec sm" onclick="kieZoom(-1)">🔍−</button><button class="btn sec sm" onclick="kieZoom(1)">🔍+</button></div>
+ <div id="kie_box" style="overflow:auto;max-height:50vh;border:1px solid #cbd5e1;border-radius:8px;background:#f1f5f9"><canvas id="kie_cv" style="touch-action:none;display:block;cursor:crosshair"></canvas></div>
+ <div class="row" style="margin:8px 0">Độ sáng <input type="range" id="kie_br" min="-60" max="60" value="${s.br}" oninput="KIE.s.br=+this.value;kiePrev()"> Tương phản <input type="range" id="kie_ct" min="-60" max="80" value="${s.ct}" oninput="KIE.s.ct=+this.value;kiePrev()"><label><input type="checkbox" id="kie_sh" checked> Làm nét</label><label><input type="checkbox" id="kie_tr" checked> Tự cắt viền trắng</label></div>
+ <div class="row"><span class="muted">Xem trước:</span><canvas id="kie_pv" style="border:1px dashed #94a3b8;max-width:100%"></canvas></div>
+ <div class="row" style="margin-top:8px"><button class="btn" onclick="kieApply()">✅ Áp dụng</button><button class="btn sec" onclick="kieCancel()">Hủy</button></div>`,true);
+ kieLayout();kieDraw();kiePrev();const b=$("kie_box"),cv=$("kie_cv");b.scrollTop=Math.max(0,s.rect.y*s.ds-30);cv.onpointerdown=kieDown;cv.onpointermove=kieMove;cv.onpointerup=cv.onpointercancel=kieUp}
+function kieLayout(){const s=KIE.s,b=$("kie_box"),cv=$("kie_cv");if(!b||!cv)return;const avail=Math.max(260,(b.clientWidth||680)-4);s.ds=Math.min(1.5,avail/s.work.width)*s.zoom;cv.width=Math.round(s.work.width*s.ds);cv.height=Math.round(s.work.height*s.ds)}
+function kieZoom(d){const s=KIE.s;s.zoom=Math.max(1,Math.min(3,s.zoom+d*0.5));kieLayout();kieDraw()}
+function kieDraw(){const s=KIE.s,cv=$("kie_cv");if(!cv)return;const g=cv.getContext("2d"),d=s.ds,r=s.rect;g.clearRect(0,0,cv.width,cv.height);g.drawImage(s.work,0,0,cv.width,cv.height);g.fillStyle="rgba(15,23,42,.55)";g.fillRect(0,0,cv.width,cv.height);g.drawImage(s.work,r.x,r.y,r.w,r.h,r.x*d,r.y*d,r.w*d,r.h*d);g.strokeStyle="#7c3aed";g.lineWidth=2;g.strokeRect(r.x*d,r.y*d,r.w*d,r.h*d);g.fillStyle="#fff";
+ kieHandles().forEach(([k,x,y])=>{g.fillRect(x*d-5,y*d-5,10,10);g.strokeRect(x*d-5,y*d-5,10,10)})}
+function kieHandles(){const r=KIE.s.rect,x=r.x,y=r.y,w=r.w,h=r.h;return[["nw",x,y],["n",x+w/2,y],["ne",x+w,y],["e",x+w,y+h/2],["se",x+w,y+h],["s",x+w/2,y+h],["sw",x,y+h],["w",x,y+h/2]]}
+function kiePt(e){const cv=$("kie_cv"),b=cv.getBoundingClientRect();return[(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height]}
+function kieDown(e){const s=KIE.s,[px,py]=kiePt(e),d=s.ds,r=s.rect;let mode="new";const hit=kieHandles().find(([k,x,y])=>Math.abs(px-x*d)<=12&&Math.abs(py-y*d)<=12);if(hit)mode=hit[0];else if(px/d>=r.x&&px/d<=r.x+r.w&&py/d>=r.y&&py/d<=r.y+r.h)mode="move";
+ s.drag={mode,x0:px/d,y0:py/d,r:{...r}};if(mode==="new"){s.rect={x:px/d,y:py/d,w:1,h:1}}try{e.target.setPointerCapture(e.pointerId)}catch(x){}e.preventDefault()}
+function kieMove(e){const s=KIE.s;if(!s||!s.drag)return;const[px,py]=kiePt(e),d=s.ds,W=s.work.width,H=s.work.height,D=s.drag,x=Math.max(0,Math.min(W,px/d)),y=Math.max(0,Math.min(H,py/d)),o=D.r;let l=o.x,t=o.y,rr=o.x+o.w,b=o.y+o.h;
+ if(D.mode==="move"){const dx=Math.max(-o.x,Math.min(W-o.x-o.w,x-D.x0)),dy=Math.max(-o.y,Math.min(H-o.y-o.h,y-D.y0));l=o.x+dx;t=o.y+dy;rr=l+o.w;b=t+o.h}
+ else if(D.mode==="new"){l=Math.min(D.x0,x);rr=Math.max(D.x0,x);t=Math.min(D.y0,y);b=Math.max(D.y0,y)}
+ else{if(D.mode.includes("w"))l=Math.min(x,rr-16);if(D.mode.includes("e"))rr=Math.max(x,l+16);if(D.mode.includes("n"))t=Math.min(y,b-16);if(D.mode==="n"||D.mode==="ne"||D.mode==="nw")t=Math.min(y,b-16);if(D.mode.includes("s"))b=Math.max(y,t+16)}
+ s.rect={x:l,y:t,w:Math.max(1,rr-l),h:Math.max(1,b-t)};kieDraw();kiePrevSoon()}
+function kieUp(){const s=KIE.s;if(!s||!s.drag)return;s.drag=null;kieClamp();kieDraw();kiePrev()}
+let kieT=0;function kiePrevSoon(){if(kieT)return;kieT=requestAnimationFrame(()=>{kieT=0;kiePrev()})}
+function kieCrop(s,full){const r=s.rect,w=Math.max(1,Math.round(r.w)),h=Math.max(1,Math.round(r.h)),sc=full?1:Math.min(1,360/w,220/h),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*sc));c.height=Math.max(1,Math.round(h*sc));const g=c.getContext("2d",{willReadFrequently:true});g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality="high";g.drawImage(s.work,r.x,r.y,r.w,r.h,0,0,c.width,c.height);
+ if(s.br||s.ct){const im=g.getImageData(0,0,c.width,c.height),d=im.data,f=(259*(s.ct+255))/(255*(259-s.ct)),add=s.br*1.28,lut=new Uint8ClampedArray(256);for(let v=0;v<256;v++)lut[v]=f*(v-128)+128+add;for(let p=0;p<d.length;p+=4){d[p]=lut[d[p]];d[p+1]=lut[d[p+1]];d[p+2]=lut[d[p+2]]}g.putImageData(im,0,0)}return c}
+function kiePrev(){const s=KIE.s,pv=$("kie_pv");if(!s||!pv)return;const c=kieCrop(s,false);pv.width=c.width;pv.height=c.height;pv.getContext("2d").drawImage(c,0,0)}
+function kieRot(){const s=KIE.s,W=s.work.width,H=s.work.height,c=document.createElement("canvas");c.width=H;c.height=W;const g=c.getContext("2d");g.translate(H,0);g.rotate(Math.PI/2);g.drawImage(s.work,0,0);const r=s.rect;s.rect={x:H-(r.y+r.h),y:r.x,w:r.h,h:r.w};s.rect0={...s.rect};s.work=c;s.dirty=true;kieLayout();kieDraw();kiePrev()}
+function kieReset(){const s=KIE.s;s.rect={...s.rect0};kieDraw();kiePrev()}
+async function kieRepl(){const f=await kiePick();if(!f)return;try{const bmp=await createImageBitmap(f);const s=KIE.s;s.work=kieCanvas(bmp);s.rect={x:0,y:0,w:s.work.width,h:s.work.height};s.rect0={...s.rect};s.dirty=true;s.srcKey=null;kieLayout();kieDraw();kiePrev()}catch(x){toast("Không đọc được ảnh","err")}}
+async function kieApply(){const s=KIE.s,q=kmGet(s.ctx,s.i),c=kieCrop(s,true),e=await bkEnhance(c,{noJunk:true,noTrim:!$("kie_tr").checked,sharpen:$("kie_sh").checked});if(!e)return toast("Vùng chọn không hợp lệ","err");
+ if(s.dirty||!s.srcKey){s.srcKey=kieReg(s.work);s.dirty=false}
+ let m;if(s.k>=0)m=q.imgs[s.k];else{m={};(q.imgs=q.imgs||[]).push(m)}Object.assign(m,{data:e.data,w:e.w,h:e.h,edited:true,src:{key:s.srcKey,r:{...s.rect}}});const ctx=s.ctx;KIE.s=null;kmRe(ctx);toast("✅ Đã cập nhật ảnh")}
+function kieCancel(){const ctx=KIE.s&&KIE.s.ctx;KIE.s=null;ctx&&kmRe(ctx)}
 function khoSel(id,on){on?KHO.sel.add(id):KHO.sel.delete(id);const e=document.querySelector(".card b");khoRender()}
 function khoSelAll(on){khoFiltered().forEach(i=>on?KHO.sel.add(i.id):KHO.sel.delete(i.id));khoRender()}
 async function khoImgs(items){const need=[];items.forEach(i=>(i.q.imgs||[]).forEach(im=>{if(im.id&&!KHO.img[im.id])need.push(im.id)}));
@@ -1716,43 +1860,77 @@ async function khoToMix(){const its=KHO.items.filter(i=>KHO.sel.has(i.id));if(!i
  MX.use={};mxSave();toast(`✅ Đã đưa ${its.length} câu vào Trộn đề`);mixOpen()}
 /* ---------- tải tài liệu vào kho ---------- */
 function khoImport(){KHO.imp={qs:[],hint:"",src:"",busy:false};khoImpHome()}
-function khoImpHome(){modal(`<h3>⬆ Tải tài liệu vào NGÂN HÀNG ĐỀ</h3><p class="muted" style="margin-top:0">Hỗ trợ Word (.docx, ảnh trong file được tách tự động), PDF có chữ (hệ thống tự khoanh vùng hình rồi cắt và làm nét) hoặc dán văn bản. Hệ thống tách câu, gợi ý lớp / chương / mức độ nhận thức; thầy/cô duyệt rồi mới lưu.</p>
- <div class="row"><input type="file" id="ki_f" accept=".docx,.pdf,.txt"></div><textarea id="ki_t" rows="5" style="width:100%;margin:6px 0" placeholder="hoặc dán nội dung đề vào đây…">${esc(KHO.imp.src||"")}</textarea>
+function khoImpHome(){modal(`<h3>⬆ Tải tài liệu vào NGÂN HÀNG ĐỀ</h3><p class="muted" style="margin-top:0">Hỗ trợ Word (.docx, ảnh trong file được tách tự động), PDF có chữ (tự khoanh vùng hình rồi cắt, làm nét), <b>ảnh chụp/ảnh màn hình đề</b> (AI đọc chữ và khoanh hình) hoặc dán văn bản. Tự loại bỏ quảng cáo, link, tên người, mã QR, watermark. Hệ thống tách câu, gợi ý lớp / chương / mức độ nhận thức; thầy/cô duyệt rồi mới lưu.</p>
+ <div class="row"><input type="file" id="ki_f" accept=".docx,.pdf,.txt,image/*" multiple></div><textarea id="ki_t" rows="5" style="width:100%;margin:6px 0" placeholder="hoặc dán nội dung đề vào đây…">${esc(KHO.imp.src||"")}</textarea>
  <div class="row"><label>Nguồn/ghi chú: <input type="text" id="ki_s" placeholder="VD: Đề HSG 9 năm 2025" style="width:220px"></label><label>Lớp: <select id="ki_g"><option value="">Tự nhận diện</option>${GR.map(([g,n])=>`<option value="${g}">${n}</option>`).join("")}</select></label></div>
  <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpRun()">🔍 Đọc &amp; phân loại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="ki_msg" class="muted" style="margin-top:6px"></div>`,true)}
 const kiMsg=t=>{const e=$("ki_msg");if(e)e.innerHTML=t};
 async function khoImpRun(){const f=$("ki_f").files[0],txt=$("ki_t").value,I=KHO.imp;I.src=txt;I.hint=$("ki_g").value;I.srcName=($("ki_s").value||"").trim()||(f?f.name:"");let lines,pdfObj=null;
  try{kiMsg("⏳ Đang đọc tài liệu…");
-  if(f){const n=f.name.toLowerCase(),buf=await f.arrayBuffer();if(n.endsWith(".docx"))lines=await impReadDocx(buf,true);else if(n.endsWith(".pdf")){pdfObj=await bkReadPdf(buf);lines=pdfObj.lines}else lines=impLines(await f.text())}
+  const files=[...($("ki_f").files||[])];let qs;
+  if(files.length&&files.every(x=>x.type.startsWith("image/"))){qs=[];for(let fi=0;fi<files.length;fi++){qs.push(...await impFromImage(files[fi],t=>kiMsg(`⏳ ${t} (ảnh ${fi+1}/${files.length})`)))}}
+  else{if(files.length){const f0=files[0],n=f0.name.toLowerCase(),buf=await f0.arrayBuffer();if(n.endsWith(".docx"))lines=await impReadDocx(buf,true);else if(n.endsWith(".pdf")){pdfObj=await bkReadPdf(buf);lines=pdfObj.lines}else lines=impLines(await f0.text())}
   else if(txt.trim())lines=impLines(txt);else return kiMsg("Hãy chọn tệp hoặc dán nội dung");
-  const qs=impParse(lines);if(!qs.length)return kiMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
+  lines=impClean(lines);if(pdfObj)pdfObj.lines=lines;qs=impParse(lines)}
+  if(!qs.length)return kiMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
+  qs.forEach(q=>{q.imgs=q.imgs||[]});
   /* hình: docx → tách ảnh; pdf → cắt vùng hình */
-  let nimg=0;for(let k=0;k<qs.length;k++){const q=qs[k];if(q.imgs&&q.imgs.length&&q.imgs[0].bytes){const out=[];for(const im of q.imgs){if(!im.mime){continue}const e=await bkEnhance(im.bytes,{mime:im.mime});if(e)out.push(e)}q.imgs=out}nimg+=(q.imgs||[]).length}
+  let nimg=0;for(let k=0;k<qs.length;k++){const q=qs[k];if(q.imgs&&q.imgs.length&&q.imgs[0].bytes){const out=[];for(const im of q.imgs){if(!im.mime){continue}const e=await bkEnhance(im.bytes,{mime:im.mime});if(e){const key="dx_"+newId();BKSRC[key]=URL.createObjectURL(new Blob([im.bytes],{type:im.mime}));e.src={key,r:{...e.box}};(q.pgs=q.pgs||[]).push({key,p:1,r:{x:0,y:0,w:e.box.x*2+e.box.w,h:e.box.y*2+e.box.h}});out.push(e)}}q.imgs=out}nimg+=(q.imgs||[]).length}
   if(pdfObj){kiMsg("⏳ Đang tìm và cắt hình trong PDF…");try{await bkCropPdf(pdfObj,lines,qs,(a,b)=>kiMsg(`⏳ Cắt hình: trang ${a}/${b}`))}catch(e){kiMsg("⚠ Không cắt được hình: "+esc(e.message))}}
+  {const hs={};qs.forEach(q=>(q.imgs||[]).forEach(m=>{m.h2=bkHash(m.data);hs[m.h2]=(hs[m.h2]||0)+1}));qs.forEach(q=>q.imgs=(q.imgs||[]).filter(m=>hs[m.h2]<3))}
   kiMsg("⏳ Đang phân loại lớp, chương, mức độ…");const cl=await bkClassify(qs,I.hint,(a,b)=>kiMsg(`⏳ AI phân loại ${a}/${b}…`));
-  I.qs=qs.map((q,k)=>{const c=cl[k],chs=chaptersOf(c.g);return{...q,grade:c.g,chapter:(chs[c.ci]||chs[0]||{}).name||"",level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true}});khoImpReview()}
+  I.qs=qs.map((q,k)=>{const c=cl[k];return{...q,maps:c.maps,level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true}});I.kho=I.kho||(KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung");khoImpReview()}
  catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 const kiMiss=q=>q.type==="mc"?q.answer<0:q.type==="tf"?q.items.some(i=>i.answer==null):false;
-function khoImpReview(){const qs=KHO.imp.qs,miss=qs.filter(q=>q.ok&&kiMiss(q)).length,nimg=qs.reduce((a,q)=>a+(q.imgs||[]).length,0),opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+const kiBad=q=>kiMiss(q)||!(q.maps&&q.maps.length);
+function khoImpReview(){const I=KHO.imp,qs=I.qs,miss=qs.filter(q=>q.ok&&kiMiss(q)).length,nomap=qs.filter(q=>q.ok&&!(q.maps&&q.maps.length)).length,nimg=qs.reduce((a,q)=>a+(q.imgs||[]).length,0),opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+ if(!I.kho)I.kho="chung";const ol=$("kr_list"),omb=document.querySelector(".mb"),sc=ol?ol.scrollTop:(KHO._sc||0),sm=ol&&omb?omb.scrollTop:(KHO._sm||0);KHO._sc=0;KHO._sm=0;
  modal(`<h3>📋 Duyệt ${qs.length} câu (${nimg} hình)</h3>
- <div class="fb ${miss?"hint":"good"}">${miss?`⚠ ${miss} câu chưa có đáp án (❓). ${aiUrl()?`<button class="btn sm" style="background:#7c3aed" onclick="khoSolve()">✨ AI soạn đáp án</button>`:""}`:"✅ Tất cả câu đã có đáp án."} ${qs.some(q=>q.ai)?"🤖 Lớp/chương/mức độ do AI gợi ý, hãy kiểm tra lại.":"Lớp/chương/mức độ gợi ý theo nội dung, hãy kiểm tra lại."}</div><div id="ki_msg" class="muted"></div>
+ <div class="fb hint" style="margin-bottom:8px"><div class="row"><b>💾 LƯU TRỮ VÀO:</b><select onchange="KHO.imp.kho=this.value">${opt([["chung","Kho chung"],...KHO.khos.map(k=>[k.id,k.name+(k.desc?" — "+k.desc:"")])],I.kho)}</select><button class="btn sm" style="background:#16a34a" onclick="khoNewOpen('imp')">➕ TẠO MỚI</button></div><div id="kn_imp"></div></div>
+ <div class="fb ${miss||nomap?"hint":"good"}">${miss?`⚠ ${miss} câu chưa có đáp án (❓). ${aiUrl()?`<button class="btn sm" style="background:#7c3aed" onclick="khoSolve()">✨ AI soạn đáp án</button>`:""}`:"✅ Tất cả câu đã có đáp án."}${nomap?` ⚠ ${nomap} câu chưa gán lớp/bài.`:""} <br>📖 = đối chiếu từ khóa với chương trình · 🤖 = AI đối chiếu · ✋ = thầy/cô chọn. Một câu có thể gán nhiều lớp (VD DNA: KHTN 9, Sinh 10, Sinh 12) — hãy kiểm tra, bỏ ✕ hoặc thêm lớp/bài cho đúng.</div><div id="ki_msg" class="muted"></div>
  <div class="row" style="margin:6px 0"><span>Đặt cho tất cả:</span><select onchange="khoAll('level',+this.value)"><option value="">Mức độ…</option>${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],"")}</select></div>
- <div style="max-height:52vh;overflow:auto">${qs.map((q,i)=>`<div class="card" style="padding:8px;margin-bottom:6px;${q.ok?"":"opacity:.5"}"><div class="row"><label><input type="checkbox" ${q.ok?"checked":""} onchange="KHO.imp.qs[${i}].ok=this.checked;khoImpReview()"> <b>Câu ${i+1}</b> · ${KTY[q.type]||"Tự luận"}${kiMiss(q)?" ❓":""}</label></div>
-  <div class="row" style="margin:4px 0"><select onchange="KHO.imp.qs[${i}].grade=this.value;KHO.imp.qs[${i}].chapter=(chaptersOf(this.value)[0]||{}).name||'';khoImpReview()">${opt(GR.map(([g,n])=>[g,n]),q.grade)}</select><select style="max-width:260px" onchange="KHO.imp.qs[${i}].chapter=this.value">${opt(chaptersOf(q.grade).map(c=>[c.name,c.name]),q.chapter)}</select><select onchange="KHO.imp.qs[${i}].level=+this.value">${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],q.level)}</select>${q.type==="mc"?`<select onchange="KHO.imp.qs[${i}].answer=+this.value;khoImpReview()">${opt([[-1,"❓ đáp án"],...q.options.map((_,k)=>[k,"Đáp án "+"ABCD"[k]])],q.answer)}</select>`:""}</div>
-  <div>${br(q.question)}</div>${(q.imgs||[]).map(m=>`<img class="khoimg" src="${m.data}">`).join("")}${q.type==="mc"?q.options.map((o,k)=>`<div style="${q.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(o)}</div>`).join(""):q.type==="tf"?q.items.map((it,k)=>`<div>${"abcd"[k]}) ${esc(it.text)} → <select onchange="KHO.imp.qs[${i}].items[${k}].answer=this.value===''?null:this.value==='1';khoImpReview()">${opt([["","❓"],[1,"Đúng"],[0,"Sai"]],it.answer==null?"":it.answer?1:0)}</select></div>`).join(""):""}</div>`).join("")}</div>
- <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpSave()">💾 Lưu ${qs.filter(q=>q.ok&&!kiMiss(q)).length} câu vào ngân hàng</button><button class="btn sec" onclick="khoImpHome()">⬅ Quay lại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div>`,true)}
+ <div id="kr_list" style="max-height:52vh;overflow:auto">${qs.map((q,i)=>`<div class="card" style="padding:8px;margin-bottom:6px;${q.ok?"":"opacity:.5"}"><div class="row"><label><input type="checkbox" ${q.ok?"checked":""} onchange="KHO.imp.qs[${i}].ok=this.checked;khoImpReview()"> <b>Câu ${i+1}</b> · ${KTY[q.type]||"Tự luận"}${kiMiss(q)?" ❓":""}</label></div>
+  ${kmHTML("imp",i)}
+  <div class="row" style="margin:4px 0"><select onchange="KHO.imp.qs[${i}].level=+this.value">${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],q.level)}</select>${q.type==="mc"?`<select onchange="KHO.imp.qs[${i}].answer=+this.value;khoImpReview()">${opt([[-1,"❓ đáp án"],...q.options.map((_,k)=>[k,"Đáp án "+"ABCD"[k]])],q.answer)}</select>`:""}</div>
+  <div>${br(q.question)}</div>${kieHTML("imp",i)}${q.type==="mc"?q.options.map((o,k)=>`<div style="${q.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(o)}</div>`).join(""):q.type==="tf"?q.items.map((it,k)=>`<div>${"abcd"[k]}) ${esc(it.text)} → <select onchange="KHO.imp.qs[${i}].items[${k}].answer=this.value===''?null:this.value==='1';khoImpReview()">${opt([["","❓"],[1,"Đúng"],[0,"Sai"]],it.answer==null?"":it.answer?1:0)}</select></div>`).join(""):""}</div>`).join("")}</div>
+ <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpSave()">💾 Lưu ${qs.filter(q=>q.ok&&!kiBad(q)).length} câu vào “${esc(khoName(I.kho))}”</button><button class="btn sec" onclick="khoImpHome()">⬅ Quay lại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div>`,true);
+ const nl=$("kr_list"),nm=document.querySelector(".mb");if(nl)nl.scrollTop=sc;if(nm)nm.scrollTop=sm}
 function khoAll(k,v){if(!v)return;KHO.imp.qs.forEach(q=>q[k]=v);khoImpReview()}
 async function khoSolve(){const I=KHO.imp,todo=I.qs.map((q,i)=>({q,i})).filter(x=>x.q.ok&&kiMiss(x.q));kiMsg("⏳ AI đang soạn đáp án…");
  try{for(let s=0;s<todo.length;s+=6){const ch=todo.slice(s,s+6),r=impNorm(await impAI({solve:ch.map(x=>({type:x.q.type,question:x.q.question,options:x.q.options,items:x.q.items?x.q.items.map(i=>({text:i.text})):undefined}))}));
    ch.forEach((x,k)=>{const a=r[k];if(!a||a.type!==x.q.type)return;if(a.type==="mc"&&a.answer>=0)x.q.answer=a.answer;if(a.type==="tf"&&a.items.length===x.q.items.length)x.q.items.forEach((it,j)=>it.answer=a.items[j].answer);if(a.explanation)x.q.explanation=a.explanation})}
   khoImpReview()}catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
-async function khoImpSave(){const I=KHO.imp,sel=I.qs.filter(q=>q.ok&&!kiMiss(q));if(!sel.length)return toast("Chưa có câu hợp lệ để lưu","err");let n=0;const items=[];
+const khoMapOut=mp=>(mp||[]).map(m=>({g:m.g,ch:m.ch,ls:m.ls||""}));
+async function khoImpSave(){const I=KHO.imp,sel=I.qs.filter(q=>q.ok&&!kiBad(q));if(!sel.length)return toast("Chưa có câu hợp lệ để lưu (cần đáp án và lớp/bài)","err");let n=0;const items=[];
  try{for(const q of sel){const imgs=[];for(const m of q.imgs||[]){const id=newId();kiMsg(`⏳ Đang lưu hình… (${n+1}/${sel.length})`);const r=await NET.post("bank_img_put",{id,data:m.data},true);if(!r||!r.ok)throw new Error(r&&r.error==="imgbig"?"Một hình quá lớn":"Không lưu được hình");KHO.img[id]=m.data;imgs.push({id,w:m.w,h:m.h})}
-   const id=newId(),o={question:q.question,type:q.type,explanation:q.explanation||""};if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(imgs.length)o.imgs=imgs;
-   items.push({id,grade:q.grade,chapter:q.chapter,level:q.level,type:q.type,topic:q.topic,src:I.srcName,q:o});n++}
+   const id=newId(),o={question:q.question,type:q.type,explanation:q.explanation||"",maps:khoMapOut(q.maps)};if(I.kho&&I.kho!=="chung")o.kho=I.kho;if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(imgs.length)o.imgs=imgs;
+   items.push({id,grade:q.maps[0].g,chapter:q.maps[0].ch,level:q.level,type:q.type,topic:q.topic,src:I.srcName,q:o});n++}
   for(let s=0;s<items.length;s+=15){kiMsg(`⏳ Đang lưu câu hỏi… (${Math.min(items.length,s+15)}/${items.length})`);const r=await NET.post("bank_put",{items:items.slice(s,s+15)},true);if(!r||!r.ok)throw new Error("Không lưu được câu hỏi")}
-  items.forEach(it=>KHO.items.push({...it,created:"vừa xong"}));closeModal();toast(`✅ Đã lưu ${items.length} câu vào ngân hàng`);if(V.adm==="kho")khoRender()}
+  items.forEach(it=>KHO.items.push({...it,created:"vừa xong"}));const kn=khoName(I.kho);KHO.cur=I.kho||"chung";closeModal();toast(`✅ Đã lưu ${items.length} câu vào “${kn}”`);if(V.adm==="kho")khoRender()}
  catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}. Các câu đã lưu trước đó vẫn còn trong ngân hàng.</span>`)}}
+/* ----- sửa một câu đã lưu: lớp/bài, mức độ, kho, hình ----- */
+async function khoNeedImgs(items){const need=[];items.forEach(i=>(i.q.imgs||[]).forEach(m=>{if(m.id&&!KHO.img[m.id])need.push(m.id)}));for(let s=0;s<need.length;s+=6){const r=await NET.post("bank_img_get",{ids:need.slice(s,s+6)},true);if(r&&r.ok)Object.assign(KHO.img,r.imgs)}}
+async function khoEdit(id){const it=KHO.items.find(x=>x.id===id);if(!it)return;toast("⏳ Đang mở…");try{await khoNeedImgs([it])}catch(e){return toast("Không lấy được hình","err")}
+ const q=it.q;KHO.ed={id,item:it,q:{maps:khoMaps(it).map(m=>({...m,src:m.src||"user"})),level:+it.level||2,kho:khoOf(it),question:q.question||"",type:it.type,imgs:(q.imgs||[]).filter(m=>KHO.img[m.id]).map(m=>({id:m.id,w:m.w,h:m.h,data:KHO.img[m.id]}))}};khoEditRender()}
+function khoEditRender(){const E=KHO.ed,q=E.q,it=E.item,o=it.q,opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+ const ol=document.querySelector(".mb"),sm=ol&&$("ke_top")?ol.scrollTop:(KHO._sm||0);KHO._sm=0;let b="";
+ if(it.type==="mc")b=(o.options||[]).map((x,k)=>`<div style="${o.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(x)}</div>`).join("");else if(it.type==="tf")b=(o.items||[]).map((x,k)=>`<div>${"abcd"[k]}) ${esc(x.text)} → <b>${x.answer==null?"?":x.answer?"Đúng":"Sai"}</b></div>`).join("");
+ modal(`<h3 id="ke_top">✏ Sửa câu hỏi</h3><div class="row"><b>🗂 Kho:</b><select onchange="KHO.ed.q.kho=this.value">${opt([["chung","Kho chung"],...KHO.khos.map(k=>[k.id,k.name])],q.kho)}</select><b>Mức độ:</b><select onchange="KHO.ed.q.level=+this.value">${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],q.level)}</select></div>
+ <div style="margin:6px 0"><b>Lớp / chương / bài:</b>${kmHTML("ed",0)}</div>
+ <b>Lời dẫn câu hỏi:</b><textarea rows="3" style="width:100%" onchange="KHO.ed.q.question=this.value">${esc(q.question)}</textarea>${b}
+ <div style="margin:6px 0"><b>Hình minh họa:</b>${kieHTML("ed",0)}</div>
+ <div class="row"><button class="btn" onclick="khoEditSave()">💾 Lưu thay đổi</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="ki_msg" class="muted"></div>`,true);
+ const nm=document.querySelector(".mb");if(nm)nm.scrollTop=sm}
+async function khoEditSave(){const E=KHO.ed,q=E.q,it=E.item;if(!q.maps.length)return toast("Hãy gán ít nhất một lớp/bài","err");if(q.question.trim().length<3)return toast("Lời dẫn câu hỏi đang trống","err");
+ try{const imgs=[];let k=0;for(const m of q.imgs){k++;if(m.id&&!m.edited){imgs.push({id:m.id,w:m.w,h:m.h});continue}kiMsg(`⏳ Đang lưu hình ${k}/${q.imgs.length}…`);const id=newId(),r=await NET.post("bank_img_put",{id,data:m.data},true);if(!r||!r.ok)throw new Error(r&&r.error==="imgbig"?"Một hình quá lớn":"Không lưu được hình");KHO.img[id]=m.data;imgs.push({id,w:m.w,h:m.h})}
+  const keep=new Set(imgs.map(x=>x.id)),del=(it.q.imgs||[]).map(x=>x.id).filter(x=>x&&!keep.has(x));
+  const o={...it.q,question:q.question.trim(),maps:khoMapOut(q.maps)};if(q.kho&&q.kho!=="chung")o.kho=q.kho;else delete o.kho;if(imgs.length)o.imgs=imgs;else delete o.imgs;
+  const row={id:it.id,grade:q.maps[0].g,chapter:q.maps[0].ch,level:q.level,type:it.type,topic:it.topic,src:it.src,q:o},r=await NET.post("bank_put",{items:[row]},true);if(!r||!r.ok)throw new Error("Không lưu được câu hỏi");
+  if(del.length)try{await NET.post("bank_del",{ids:[],imgs:del},true)}catch(e){}
+  Object.assign(it,{grade:row.grade,chapter:row.chapter,level:row.level,q:o});closeModal();toast("✅ Đã lưu thay đổi");khoRender()}
+ catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
+
+function bkHash(s){let h=5381;for(let i=0;i<s.length;i+=7)h=((h<<5)+h+s.charCodeAt(i))|0;return h+":"+s.length}
 
 /* ====== KHỞI ĐỘNG ====== */
 applyView();
