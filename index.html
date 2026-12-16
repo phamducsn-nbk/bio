@@ -316,6 +316,9 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 #clock .qd{flex:0 0 auto}
 @media(max-width:700px){#clock .qstrip{flex-wrap:nowrap;overflow-x:auto;max-height:none}}
 
+.khoimg{display:block;max-width:100%;max-height:220px;margin:4px 0;border:1px solid #e2e8f0;border-radius:6px;background:#fff}
+.mxs .qimg{margin:3pt 0}.mxs .qimg img{display:block}
+
 </style>
 </head>
 <body>
@@ -498,7 +501,7 @@ function go(v){if(!leaveTest())return;if(v&&v.name==="home")V.topic=null;Object.
 function navHTML(){let h=`<button class="${V.name==="home"?"on":""}" onclick="go({name:'home'})">🏠 Trang chủ</button>`;
  h+=GR.map(([g,n])=>`<button class="${(V.name==="grade"||V.name==="lesson")&&V.g===g?"on":""}" onclick="go({name:'grade',g:'${g}',lesson:null})">${n}</button>`).join("");
  if(window.NET&&NET.on()&&!isTeacher())h+=`<button class="${V.name==="online"?"on":""}" onclick="go({name:'online'})">🌐 Thi online</button>`;
- if(isTeacher()){h+=`<span class="sp"></span>`+[["toc","📚 Mục lục"],["bank","📥 Câu hỏi"],["exam","📝 RA ĐỀ KIỂM TRA"],["results","📊 Kết quả"],...(window.ESL?[["esl","🔤 ESL"]]:[]),...(window.SEC&&SEC.admin?[["guide","🧭 Phiếu tự học"]]:[]),...(window.NET?[["net","☁ Kết nối & HS"]]:[]),["pub","📤 Xuất bản"]].map(([k,t])=>`<button class="ad ${V.name==="adm"&&V.adm===k?"on":""}" onclick="go({name:'adm',adm:'${k}'})">${t}</button>`).join("")}
+ if(isTeacher()){h+=`<span class="sp"></span>`+[["toc","📚 Mục lục"],["bank","📥 Câu hỏi"],["exam","📝 RA ĐỀ KIỂM TRA"],["kho","🏦 NGÂN HÀNG ĐỀ"],["results","📊 Kết quả"],...(window.ESL?[["esl","🔤 ESL"]]:[]),...(window.SEC&&SEC.admin?[["guide","🧭 Phiếu tự học"]]:[]),...(window.NET?[["net","☁ Kết nối & HS"]]:[]),["pub","📤 Xuất bản"]].map(([k,t])=>`<button class="ad ${V.name==="adm"&&V.adm===k?"on":""}" onclick="go({name:'adm',adm:'${k}'})">${t}</button>`).join("")}
  return h}
 function render(){
  $("nav").innerHTML=navHTML();
@@ -887,7 +890,7 @@ async function shrinkImage(dataUrl,maxDim=1600,q=.82){const img=await loadImg(da
 
 /* ====== QUẢN TRỊ: mục lục, ngân hàng câu hỏi, kết quả, xuất bản ====== */
 let admGrade="k6";
-function admRender(){const a=V.adm;if(a==="toc")tocRender();else if(a==="bank")bankRender();else if(a==="exam")examRender();else if(a==="results")resRender();else if(a==="esl"&&window.ESL)ESL.admin();else if(a==="net"&&window.NET)NET.admin();else if(a==="guide"&&window.SEC&&SEC.admin)SEC.admin();else pubRender()}
+function admRender(){const a=V.adm;if(a==="toc")tocRender();else if(a==="bank")bankRender();else if(a==="exam")examRender();else if(a==="kho")khoRender();else if(a==="results")resRender();else if(a==="esl"&&window.ESL)ESL.admin();else if(a==="net"&&window.NET)NET.admin();else if(a==="guide"&&window.SEC&&SEC.admin)SEC.admin();else pubRender()}
 const gradeSeg=(cur,fn)=>`<span class="seg" style="flex-wrap:wrap">${GR.map(([g,n])=>`<button class="${cur===g?"on":""}" onclick="${fn}('${g}')">${n}</button>`).join("")}</span>`;
 
 /* ---------- MỤC LỤC ---------- */
@@ -1350,17 +1353,27 @@ function exWord(){if(!EX.codes){const qs=exPicksQ();if(!qs.length&&!exEss().leng
 let IMP2={qs:[],g:"k6",lesson:"",lv:2,busy:false,src:""};
 const impTxt=s=>String(s||"").replace(/\s+/g," ").trim();
 /* --- đọc file --- */
-async function impReadDocx(buf){const x=await unzip(buf,n=>n==="word/document.xml"),xml=x["word/document.xml"];if(!xml)throw new Error("Không tìm thấy nội dung Word");
- const doc=new DOMParser().parseFromString(xml,"application/xml"),W="http://schemas.openxmlformats.org/wordprocessingml/2006/main",out=[];
- for(const p of doc.getElementsByTagNameNS(W,"p")){let t="",mk=false,seen=0;
+async function unzipBin(buf,filter){let dv=new DataView(buf),u8=new Uint8Array(buf),eocd=-1;for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}if(eocd<0)throw new Error("Tệp không đúng định dạng");
+ let n=dv.getUint16(eocd+10,true),p=dv.getUint32(eocd+16,true),out={},td=new TextDecoder();
+ for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;let method=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=td.decode(u8.subarray(p+46,p+46+nl));p+=46+nl+el+cl;
+  if(!filter(name))continue;let ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=u8.slice(ds,ds+cs);
+  out[name]=method===0?data:new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer())}
+ return out}
+async function impReadDocx(buf,withImgs){const td=new TextDecoder(),x=await unzipBin(buf,n=>n==="word/document.xml"||(withImgs&&(n==="word/_rels/document.xml.rels"||n.startsWith("word/media/")))),xml=x["word/document.xml"]&&td.decode(x["word/document.xml"]);if(!xml)throw new Error("Không tìm thấy nội dung Word");
+ const W="http://schemas.openxmlformats.org/wordprocessingml/2006/main",RN="http://schemas.openxmlformats.org/officeDocument/2006/relationships",MN="http://schemas.openxmlformats.org/officeDocument/2006/math",AN="http://schemas.openxmlformats.org/drawingml/2006/main",rel={};
+ if(withImgs&&x["word/_rels/document.xml.rels"]){const rd=new DOMParser().parseFromString(td.decode(x["word/_rels/document.xml.rels"]),"application/xml");for(const r of rd.getElementsByTagName("Relationship"))rel[r.getAttribute("Id")]="word/"+String(r.getAttribute("Target")).replace(/^\/?(word\/)?/,"")}
+ const doc=new DOMParser().parseFromString(xml,"application/xml"),out=[];
+ for(const p of doc.getElementsByTagNameNS(W,"p")){let t="",mk=false,seen=0;const imgs=[];
+  if(withImgs){const ids=[];for(const bl of p.getElementsByTagNameNS(AN,"blip")){const id=bl.getAttributeNS(RN,"embed");if(id)ids.push(id)}for(const im of p.getElementsByTagName("v:imagedata")){const id=im.getAttributeNS(RN,"id");if(id)ids.push(id)}
+   ids.forEach(id=>{const f=rel[id];if(f&&x[f]){const ext=f.split(".").pop().toLowerCase();imgs.push({bytes:x[f],ext,mime:{png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",bmp:"image/bmp",webp:"image/webp"}[ext]||""})}})}
   for(const r of p.getElementsByTagNameNS(W,"r")){let rt="";for(const c of r.childNodes){const ln=c.localName;if(ln==="t")rt+=c.textContent;else if(ln==="tab")rt+=" ";else if(ln==="br")rt+="\n"}
-   if(!rt&&!r.getElementsByTagNameNS("http://schemas.openxmlformats.org/officeDocument/2006/math","t").length)continue;
+   if(!rt&&!r.getElementsByTagNameNS(MN,"t").length)continue;
    const u=r.getElementsByTagNameNS(W,"u")[0],col=r.getElementsByTagNameNS(W,"color")[0],hl=r.getElementsByTagNameNS(W,"highlight")[0];
    const marked=(u&&u.getAttributeNS(W,"val")!=="none")||hl||(col&&/^(FF0000|C00000|E00000|FF0101)$/i.test(col.getAttributeNS(W,"val")||""));
    if(seen<3&&rt.trim()){if(marked)mk=true;seen+=rt.trim().length}
    t+=rt}
-  for(const m of p.getElementsByTagNameNS("http://schemas.openxmlformats.org/officeDocument/2006/math","t"))if(!t.includes(m.textContent))t+=" "+m.textContent;
-  t=t.replace(/[ \t]+/g," ").trim();if(t)out.push({t,mk})}
+  for(const m of p.getElementsByTagNameNS(MN,"t"))if(!t.includes(m.textContent))t+=" "+m.textContent;
+  t=t.replace(/[ \t]+/g," ").trim();if(t||imgs.length)out.push(imgs.length?{t,mk,imgs}:{t,mk})}
  return out}
 async function impReadPdf(buf){const lib=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
  const pdf=await lib.getDocument({data:buf}).promise,out=[];
@@ -1370,17 +1383,18 @@ async function impReadPdf(buf){const lib=await import("https://cdn.jsdelivr.net/
  return out}
 function impLines(txt){return String(txt||"").split(/\r?\n/).map(s=>s.replace(/[ \t]+/g," ").trim()).filter(Boolean).map(t=>({t,mk:false}))}
 /* --- tách câu bằng quy tắc --- */
-function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*\d+\s*[.:)]?\s*(.*)$/,OP=/^([A-D])\s*[.)]\s*(.*)$/,TI=/^([a-d])\s*\)\s*(.*)$/,AN=/^(?:Đáp án|ĐÁP ÁN|Đ\/A|Key|Answer)\s*[:：.]?\s*(.*)$/i,EP=/^(?:Hướng dẫn(?: chấm)?|Lời giải|Giải thích|HD|Gợi ý)\s*[:：.]?\s*(.*)$/i;let q=null,mode="stem";
- const fin=()=>{if(!q)return;q.question=impTxt(q.stem);const mcN=q.options.length,tfN=q.items.length;
+function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*\d+\s*[.:)]?\s*(.*)$/,OP=/^([A-D])\s*[.)]\s*(.*)$/,TI=/^([a-d])\s*\)\s*(.*)$/,AN=/^(?:Đáp án|ĐÁP ÁN|Đ\/A|Key|Answer)\s*[:：.]?\s*(.*)$/i,EP=/^(?:Hướng dẫn(?: chấm)?|Lời giải|Giải thích|HD|Gợi ý)\s*[:：.]?\s*(.*)$/i;let q=null,mode="stem",lastQ=null;
+ const fin=(end)=>{if(!q)return;q.i1=end;q.question=impTxt(q.stem);const mcN=q.options.length,tfN=q.items.length;
   if(mcN>=2){q.type="mc";q.options=q.options.map(o=>impTxt(o.t));}else if(tfN>=2){q.type="tf";q.items=q.items.map((i,k)=>({text:impTxt(i.t),answer:q.tfkey&&typeof q.tfkey["abcd"[k]]==="boolean"?q.tfkey["abcd"[k]]:null}))}else{q.type="es"}
   if(q.type==="mc"&&q.ans!=null&&!(q.ans>=0&&q.ans<q.options.length))q.ans=null;
-  const o={type:q.type,question:q.question||(q.type==="tf"?"Xét các phát biểu sau:":""),level:2,explanation:impTxt(q.exp||""),ok:true};
+  const o={type:q.type,question:q.question||(q.type==="tf"?"Xét các phát biểu sau:":""),level:2,explanation:impTxt(q.exp||""),ok:true,i0:q.i0,i1:q.i1,imgs:q.imgs||[]};
   if(q.type==="mc"){o.options=q.options;o.answer=q.ans==null?-1:q.ans}else if(q.type==="tf"){o.items=q.items}else{o.answer_text=impTxt(q.exp||"")}
   if(o.question)qs.push(o);q=null};
- for(const L of lines){let t=L.t,m=t.match(QS);
-  if(m){fin();q={stem:m[1],options:[],items:[],ans:null,exp:"",tfkey:null};mode="stem";
+ for(let li=0;li<lines.length;li++){const L=lines[li];let t=L.t,m=t.match(QS);
+  if(m){fin(li-1);q={stem:m[1],options:[],items:[],ans:null,exp:"",tfkey:null,i0:li,imgs:[...(L.imgs||[])]};mode="stem";
    const im=m[1].match(/^(.*?)\s+A\s*[.)]\s(.*)$/);if(im&&/\sB\s*[.)]\s/.test(im[2])){q.stem=im[1];("A. "+im[2]).split(/\s+(?=[B-D]\s*[.)]\s)/).forEach(p=>{const mm=p.match(OP);if(mm)q.options.push({t:mm[2],mk:false})});mode="opt"}continue}
   if(!q)continue;
+  if(L.imgs)q.imgs.push(...L.imgs);if(!t)continue;
   if(AN.test(t)){const a=t.match(AN)[1];mode="ans";const one=a.match(/^([A-D])\b/i);if(one&&!/[a-d]\s*[)\-]/.test(a))q.ans="ABCD".indexOf(one[1].toUpperCase());
    const tfk=[...a.matchAll(/([a-d])\s*[)\-:]?\s*(Đúng|Sai|Đ|S)(?=[\s,;.]|$)/gi)];if(tfk.length)q.tfkey=Object.fromEntries(tfk.map(z=>[z[1].toLowerCase(),/^đ/i.test(z[2])]));continue}
   if(EP.test(t)){q.exp=t.match(EP)[1];mode="exp";continue}
@@ -1389,7 +1403,7 @@ function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*
   const mo=t.match(OP);if(mo&&(q.options.length||mo[1]==="A")){q.options.push({t:mo[2],mk:L.mk});if(L.mk)q.ans=q.options.length-1;mode="opt";continue}
   const mt=t.match(TI);if(mt&&(q.items.length||mt[1]==="a")){q.items.push({t:mt[2],a:null});mode="item";continue}
   if(mode==="opt"&&q.options.length)q.options[q.options.length-1].t+=" "+t;else if(mode==="item"&&q.items.length)q.items[q.items.length-1].t+=" "+t;else q.stem+=" "+t}
- fin();
+ fin(lines.length-1);
  return qs}
 /* --- AI --- */
 async function impAI(payload){const r=await fetch(aiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({mode:"exam_parse",...payload})}),j=await r.json();if(!r.ok||!Array.isArray(j.questions))throw new Error(j.error||"AI không trả kết quả");return j.questions}
@@ -1451,7 +1465,9 @@ function impAdd(){if(!IMP2.lesson)return toast("Hãy chọn bài để thêm và
 const MXK="kh_mixdata",MXSK="kh_mixset",MXPX=3.7795;
 let MX={qs:store.get(MXK,[]),sel:0,lay:null,set:Object.assign({title:"ĐỀ KIỂM TRA",subj:"",time:90,year:hdr0.year,dept:hdr0.dept,school:hdr0.school,n:4,start:101,keepFirst:true,shQ:true,shO:true,two:true,fs:12,lh:1.3,mar:12,ruled:false,lnEs:8,lnSa:2,key:true,zoom:80,gap:0,pages:0},store.get(MXSK,{}))};
 const mxSave=()=>{store.set(MXK,MX.qs);store.set(MXSK,MX.set);store.set("kh_mixuse",MX.use)};
-MX.use=store.get("kh_mixuse",{});
+MX.use=store.get("kh_mixuse",{});MX.imgData={};
+function mxImgSz(m,maxW){let w=Math.min(m.w/7,maxW*0.92,150),h=w*m.h/m.w;if(h>75){h=75;w=h*m.w/m.h}return{w:+w.toFixed(1),h:+h.toFixed(1)}}
+function mxImgHTML(q,maxW){return (q.imgs||[]).filter(m=>MX.imgData[m.k]).map(m=>{const z=mxImgSz(m,maxW);return `<div class="qimg"><img src="${MX.imgData[m.k]}" style="width:${z.w}mm;height:${z.h}mm"></div>`}).join("")}
 const mxLv=q=>[1,2,3].includes(+q.level)?+q.level:2,mxTN={mc:"Trắc nghiệm",tf:"Đúng/Sai",sa:"Trả lời ngắn",es:"Tự luận"};
 function mxAvail(t,l){return MX.qs.filter(q=>q.type===t&&mxLv(q)===l).length}
 function mxUse(t,l){const a=mxAvail(t,l),u=MX.use[t+"|"+l];return u==null?a:Math.max(0,Math.min(a,u))}
@@ -1472,7 +1488,7 @@ function mxBlocks(c){const S=MX.set,two=S.two,B=[],cnt={mc:0,tf:0,sa:0,es:0},fir
  B.push({html:()=>mxHead(c),fill:false});
  c.qs.forEach(q=>{const t=q.type,k=++cnt[t],pre=first[t]?"":`<div class="sec">${mxPart[t]}</div>`;first[t]=1;let mk;
   if(t==="mc"&&two&&k===1)B.push({kn:true,mk:()=>pre});
-  const stem=`<b>Câu ${k}.</b> ${br(q.question)}`,pre2=(t==="mc"&&two)?"":pre;
+  const Wm=210-2*S.mar,imH=mxImgHTML(q,(t==="mc"&&two)?(Wm-6)/2:Wm),stem=`<b>Câu ${k}.</b> ${br(q.question)}${imH}`,pre2=(t==="mc"&&two)?"":pre;
   if(t==="mc"){const cl=optCls(q,two&&true);mk=()=>`${pre2}<div class="q">${stem}<div class="po ${cl}">${q.options.map((x,i)=>`<div><b>${L[i]}.</b> ${esc(x)}</div>`).join("")}</div></div>`;B.push({mk,two:two})}
   else if(t==="tf")B.push({mk:()=>`${pre2}<div class="q">${stem}${q.items.map((it,i)=>`<div class="tfr"><span>${AB[i]}) ${esc(it.text)}</span><span class="tfc">☐ Đúng &nbsp;☐ Sai</span></div>`).join("")}</div>`});
   else{const n=t==="sa"?S.lnSa:S.lnEs,base=t==="sa"?12:28;B.push(S.ruled?{mk:()=>`${pre2}<div class="q">${stem}${t==="sa"&&!n?"":`<div class="wls">${ruled(n)}</div>`}</div>`}:{fill:true,base,mk:(ex)=>`${pre2}<div class="q">${stem}<div class="ans" style="height:${(base*MXPX+(ex||0)).toFixed(1)}px"></div></div>`})}});
@@ -1538,9 +1554,9 @@ function mxFit2(){const S=MX.set,N=S.pages;if(!N||!MX.qs.length)return;S.gap=0;S
 function mxPages(n){MX.set.pages=n;if(!n){MX.fitMsg="";MX.set.gap=0}mxSave();if(n)mxFit2();mxRender()}
 function mxFit(){const S=MX.set,keep=S.fs;let best=null,pm=1e9;const c0=mxCodes()[0];for(let f=13;f>=11;f-=.5){S.fs=f;const n=mxLayout(c0).pages.length;if(n<pm){pm=n;best=f}}S.fs=best;mxSave();mxRender();toast(`✅ Chọn cỡ chữ ${best}pt (${pm} trang)`)}
 /* nạp đề */
-async function mxLoad(paste){const msg=t=>{$("mx_msg").innerHTML=t};let lines;try{if(paste){const t=$("mx_t").value;if(!t.trim())return msg("Chưa có nội dung");lines=impLines(t)}else{const f=$("mx_f").files[0];if(!f)return msg("Hãy chọn một tệp");msg("⏳ Đang đọc…");const n=f.name.toLowerCase();lines=n.endsWith(".docx")?await impReadDocx(await f.arrayBuffer()):n.endsWith(".pdf")?await impReadPdf(await f.arrayBuffer()):impLines(await f.text())}
-  const qs=impParse(lines);if(!qs.length)return msg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”). Có thể dùng nút AI ở mục Nhập đề.</span>`);
-  qs.forEach(q=>{const o={id:newId(),type:q.type==="es"?"es":q.type,question:q.question,level:2};if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(q.explanation&&q.type!=="es")o.explanation=q.explanation;MX.qs.push(o)});mxSave();mxRender();$("mx_msg").innerHTML=`✅ Đã thêm ${qs.length} câu`}
+async function mxLoad(paste){const msg=t=>{$("mx_msg").innerHTML=t};let lines;try{if(paste){const t=$("mx_t").value;if(!t.trim())return msg("Chưa có nội dung");lines=impLines(t)}else{const f=$("mx_f").files[0];if(!f)return msg("Hãy chọn một tệp");msg("⏳ Đang đọc…");const n=f.name.toLowerCase();lines=n.endsWith(".docx")?await impReadDocx(await f.arrayBuffer(),true):n.endsWith(".pdf")?await impReadPdf(await f.arrayBuffer()):impLines(await f.text())}
+  const qs=impParse(lines);if(!qs.length)return msg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”). Có thể dùng nút AI ở mục Nhập đề.</span>`);msg("⏳ Đang xử lý hình…");
+  for(const q of qs){const o={id:newId(),type:q.type==="es"?"es":q.type,question:q.question,level:2,imgs:[]};for(const im of q.imgs||[]){if(!im.mime)continue;const e=await bkEnhance(im.bytes,{mime:im.mime});if(e){const k="u:"+newId();MX.imgData[k]=e.data;o.imgs.push({k,w:e.w,h:e.h})}}if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(q.explanation&&q.type!=="es")o.explanation=q.explanation;MX.qs.push(o)}mxSave();mxRender();$("mx_msg").innerHTML=`✅ Đã thêm ${qs.length} câu`}
  catch(e){msg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 
 function mxMatHTML(){const T=["mc","tf","sa","es"],cell=(t,l)=>{const a=mxAvail(t,l);if(!a)return `<td class="mz">–</td>`;const u=mxUse(t,l);return `<td><span class="mxst"><button onclick="mxMat('${t}',${l},-1)">−</button><b>${u}</b><button onclick="mxMat('${t}',${l},1)">+</button></span><div class="muted" style="font-size:11px">/${a}</div></td>`};
@@ -1571,8 +1587,9 @@ function mxDocx(){if(!MX.qs.length)return toast("Chưa có câu hỏi","err");mx
   return `<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}${o.kl?"<w:keepLines/>":""}${bd?`<w:pBdr>${bd}</w:pBdr>`:""}${o.shd?`<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>`:""}${o.tabs?`<w:tabs>${o.tabs.map(t=>`<w:tab w:val="${t[0]}" w:pos="${t[1]}"/>`).join("")}</w:tabs>`:""}<w:spacing w:before="${o.bf||0}" w:after="${o.af==null?50:o.af}" ${o.exact?`w:line="${o.exact}" w:lineRule="exact"`:`w:line="${LN}" w:lineRule="auto"`}/>${o.ind?`<w:ind w:left="${o.ind}"/>`:""}${o.jc?`<w:jc w:val="${o.jc}"/>`:""}</w:pPr>${x}</w:p>`};
  const cell=(w,x,box)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${box?'<w:tcBorders><w:top w:val="single" w:sz="12" w:color="000000"/><w:left w:val="single" w:sz="12" w:color="000000"/><w:bottom w:val="single" w:sz="12" w:color="000000"/><w:right w:val="single" w:sz="12" w:color="000000"/></w:tcBorders>':""}</w:tcPr>${x}</w:tc>`;
  const sp=(cols,type)=>`<w:sectPr>${type?`<w:type w:val="${type}"/>`:""}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${mm(S.mar)}" w:right="${mm(S.mar)}" w:bottom="${mm(S.mar)}" w:left="${mm(S.mar)}" w:header="400" w:footer="400" w:gutter="0"/>${cols>1?'<w:cols w:num="2" w:space="340" w:equalWidth="1"/>':""}</w:sectPr>`;
- const optP=(q,Wd)=>{const n=optCls(q,S.two),cols=n==="c4"?4:n==="c2"?2:1,ind=284,cw=Math.floor((Wd-ind)/cols),tabs=[];for(let j=1;j<cols;j++)tabs.push(["left",ind+cw*j]);let o="";for(let i=0;i<q.options.length;i+=cols)o+=P(q.options.slice(i,i+cols).map((x,j)=>(j?TAB:"")+R(L[i+j]+". ",{b:1})+R(x)).join(""),{ind,tabs,af:20,kl:1});return o};
+ const optP=(q,Wd)=>{const n=optCls(q,S.two),cols=n==="c4"?4:n==="c2"?2:1,ind=284,cw=Math.floor((Wd-ind)/cols),tabs=[];for(let j=1;j<cols;j++)tabs.push(["left",ind+cw*j]);let o="";for(let i=0;i<q.options.length;i+=cols)o+=P(q.options.slice(i,i+cols).map((x,j)=>(j?TAB:"")+R(L[i+j]+". ",{b:1})+R(x)).join(""),{ind,tabs,af:20,kl:1,keep:i+cols<q.options.length});return o};
  const qP=(q,k,keep)=>String(q.question||"").split("\n").map((t,i,a)=>P((i?"":R("Câu "+k+". ",{b:1}))+R(t),{keep:keep&&i===a.length-1,af:30,bf:i?0:60})).join("");
+ const IM=[],imgP=(q,maxW)=>(q.imgs||[]).filter(m=>MX.imgData[m.k]).map(m=>{const z=mxImgSz(m,maxW),d=MX.imgData[m.k],ext=/^data:image\/jpeg/.test(d)?"jpeg":"png";let ix=IM.findIndex(v=>v.d===d);if(ix<0){IM.push({d,ext});ix=IM.length-1}const n=ix+1,cx=Math.round(z.w*36000),cy=Math.round(z.h*36000);return P(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n+100}" name="Hình ${n}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="img${n}.${ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,{keep:1,af:60})}).join("");
  const hd=t=>P(R(t,{b:1}),{shd:"E5E7EB",bl:1,keep:1,bf:120,af:60});
  const gpT=Math.round((S.gap||0)*56.69),gP=()=>gpT>0?P("",{exact:gpT,af:0}):"";const spacer=tw=>{let o="";while(tw>0){const s=Math.min(tw,9000);o+=P("",{exact:s,af:0});tw-=s}return o},FILL=0.82;
  const secs=[];
@@ -1581,10 +1598,10 @@ function mxDocx(){if(!MX.qs.length)return toast("Chưa có câu hỏi","err");mx
   let a=`<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${w1}"/><w:gridCol w:w="${w2}"/><w:gridCol w:w="${w3}"/></w:tblGrid><w:tr>`+cell(w1,P(R(dept,{b:1,sz:22}),{jc:"center",af:0})+P(R(sch,{b:1,sz:22}),{jc:"center",af:0}))+cell(w2,P(R(S.title.toUpperCase(),{b:1,sz:28}),{jc:"center",af:0})+P((S.subj?R("Môn: "+S.subj+" – ",{b:1}):"")+R("Năm học "+S.year),{jc:"center",af:0})+P(R("Thời gian làm bài: "+S.time+" phút",{i:1}),{jc:"center",af:0}))+cell(w3,P(R("Mã đề: "+c.code,{b:1}),{jc:"center",af:0}),1)+`</w:tr></w:tbl>`;
   a+=P(R("Họ và tên:")+TAB+R("Lớp:"),{bt:1,bb:1,bf:120,af:120,tabs:[["left",Math.round(TW*.68)]]});
   const cnt={tf:0,sa:0,es:0};let c2="";
-  qs.filter(q=>q.type==="tf").forEach((q,k)=>{if(!k)c2+=hd(mxPart.tf);c2+=qP(q,k+1,1);q.items.forEach((it,i)=>{c2+=P(R(AB[i]+") "+it.text)+TAB+R("☐ Đúng     ☐ Sai"),{ind:284,tabs:[["right",TW]],af:30,keep:i<q.items.length-1,kl:1})});c2+=gP()});
-  ["sa","es"].forEach(t=>{qs.filter(q=>q.type===t).forEach((q,k)=>{if(!k)c2+=hd(mxPart[t]);c2+=qP(q,k+1,1);const n=t==="sa"?S.lnSa:S.lnEs;if(S.ruled){for(let i=0;i<n;i++)c2+=P("",{wl:1,exact:460,af:0})}else c2+=spacer(Math.round((t==="sa"?12:28)*56.69)+fillTw);c2+=gP()})});
+  qs.filter(q=>q.type==="tf").forEach((q,k)=>{if(!k)c2+=hd(mxPart.tf);c2+=qP(q,k+1,1)+imgP(q,TW/56.69);q.items.forEach((it,i)=>{c2+=P(R(AB[i]+") "+it.text)+TAB+R("☐ Đúng     ☐ Sai"),{ind:284,tabs:[["right",TW]],af:30,keep:i<q.items.length-1,kl:1})});c2+=gP()});
+  ["sa","es"].forEach(t=>{qs.filter(q=>q.type===t).forEach((q,k)=>{if(!k)c2+=hd(mxPart[t]);c2+=qP(q,k+1,1)+imgP(q,TW/56.69);const n=t==="sa"?S.lnSa:S.lnEs;if(S.ruled){for(let i=0;i<n;i++)c2+=P("",{wl:1,exact:460,af:0})}else c2+=spacer(Math.round((t==="sa"?12:28)*56.69)+fillTw);c2+=gP()})});
   c2+=P(R("——— HẾT ———",{i:1}),{jc:"center",bf:160,af:0})+P(R("Thí sinh không được sử dụng tài liệu. Giám thị không giải thích gì thêm.",{i:1,sz:Math.max(18,sz-2)}),{jc:"center"});
-  const first=ci?"nextPage":null,body1=mc.map((q,k)=>qP(q,k+1,1)+optP(q,S.two?CW:TW)+gP()).join(""),h1=mc.length?hd(mxPart.mc):"";
+  const first=ci?"nextPage":null,body1=mc.map((q,k)=>qP(q,k+1,1)+imgP(q,(S.two?CW:TW)/56.69)+optP(q,S.two?CW:TW)+gP()).join(""),h1=mc.length?hd(mxPart.mc):"";
   if(!S.two)secs.push({x:a+h1+body1+c2,cols:1,type:first});else{secs.push({x:a+h1,cols:1,type:first});if(mc.length)secs.push({x:body1,cols:2,type:"continuous"});secs.push({x:c2,cols:1,type:"continuous"})}});
  if(S.key){const bd='<w:tcBorders><w:top w:val="single" w:sz="4" w:color="000000"/><w:left w:val="single" w:sz="4" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:color="000000"/><w:right w:val="single" w:sz="4" w:color="000000"/></w:tcBorders>';
   const tb=(rows,wd)=>`<w:tbl><w:tblPr><w:tblLayout w:type="autofit"/></w:tblPr>${rows.map(r=>`<w:tr>${r.map((t,i)=>`<w:tc><w:tcPr><w:tcW w:w="${wd&&i===r.length-1?TW-1600:(i?560:1100)}" w:type="dxa"/>${bd}</w:tcPr>${P(R(String(t),{b:i===0}),{jc:wd&&i===r.length-1?"left":"center",af:0})}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`+P("",{af:80});
@@ -1596,12 +1613,146 @@ function mxDocx(){if(!MX.qs.length)return toast("Chưa có câu hỏi","err");mx
    if(es.length)k+=P(R("Phần IV",{i:1}),{af:40,keep:1})+tb([["Câu","Hướng dẫn chấm"],...es.map((q,i)=>[i+1,q.answer_text||"(giáo viên tự chấm)"])],1)});
   secs.push({x:k,cols:1,type:"nextPage"})}
  const body=secs.map((s,i)=>i<secs.length-1?s.x+`<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/>${sp(s.cols,s.type)}</w:pPr></w:p>`:s.x).join(""),last=secs[secs.length-1],NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
- const F={"[Content_Types].xml":H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
+ const F={"[Content_Types].xml":H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
   "_rels/.rels":H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
-  "word/_rels/document.xml.rels":H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+  "word/_rels/document.xml.rels":H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'+IM.map((v,i)=>`<Relationship Id="rIdImg${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img${i+1}.${v.ext}"/>`).join("")+'</Relationships>',
   "word/styles.xml":H+`<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`,
-  "word/document.xml":H+`<w:document ${NS}><w:body>${body}${sp(last.cols,last.type)}</w:body></w:document>`};
+  ...Object.fromEntries(IM.map((v,i)=>["word/media/img"+(i+1)+"."+v.ext,Uint8Array.from(atob(v.d.split(",")[1]),c=>c.charCodeAt(0))])),
+  "word/document.xml":H+`<w:document ${NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}${sp(last.cols,last.type)}</w:body></w:document>`};
  download(zipBlob(F,"application/vnd.openxmlformats-officedocument.wordprocessingml.document"),`De-tron-${S.start}-${S.start+S.n-1}.docx`);toast("✅ Đã tải đề Word (.docx) – kiểm tra lại số trang trong Word")}
+
+/* ====== NGÂN HÀNG ĐỀ (chỉ giáo viên) · lưu trong Google Sheet · nhận diện hình ====== */
+let KHO={items:[],loaded:false,loading:false,f:{g:"",ch:"",lv:"",ty:"",q:""},sel:new Set(),page:0,img:{},imp:null};
+const KLV=["","Biết","Hiểu","Vận dụng"],KTY={mc:"Trắc nghiệm",tf:"Đúng/Sai",sa:"Trả lời ngắn",es:"Tự luận"};
+const khoOn=()=>window.NET&&NET.on&&NET.on()&&NET.adminKey();
+/* ---------- xử lý ảnh: cắt lề trắng, phóng to, làm nét ---------- */
+async function bkEnhance(src,opt){opt=opt||{};let bmp;try{if(src instanceof Uint8Array)bmp=await createImageBitmap(new Blob([src],{type:opt.mime||"image/png"}));else bmp=src}catch(e){return null}
+ const w0=bmp.width||bmp.naturalWidth,h0=bmp.height||bmp.naturalHeight;if(!w0||!h0)return null;let c=document.createElement("canvas");c.width=w0;c.height=h0;let x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,w0,h0);x.drawImage(bmp,0,0);
+ const d=x.getImageData(0,0,w0,h0).data;let x0=w0,y0=h0,x1=-1,y1=-1;
+ for(let y=0;y<h0;y++)for(let i=0,p=y*w0*4;i<w0;i++,p+=4){if(d[p]+d[p+1]+d[p+2]<735){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}}
+ if(x1<0){x0=0;y0=0;x1=w0-1;y1=h0-1}const pad=8;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w0-1,x1+pad);y1=Math.min(h0-1,y1+pad);
+ const cw=x1-x0+1,ch=y1-y0+1;let sc=cw<800?Math.min(3,800/cw):cw>1400?1400/cw:1;const W=Math.round(cw*sc),H=Math.round(ch*sc);
+ const c2=document.createElement("canvas");c2.width=W;c2.height=H;const g=c2.getContext("2d",{willReadFrequently:true});g.fillStyle="#fff";g.fillRect(0,0,W,H);g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(c,x0,y0,cw,ch,0,0,W,H);
+ /* làm nét nhẹ (unsharp mask 3x3) */
+ if(opt.sharpen!==false&&W*H<2.5e6){const im=g.getImageData(0,0,W,H),s=im.data,o=new Uint8ClampedArray(s.length),amt=0.7;
+  for(let y=0;y<H;y++)for(let i=0;i<W;i++){const p=(y*W+i)*4;for(let k=0;k<3;k++){let sum=0,n=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-1;dx<=1;dx++){const xx=i+dx;if(xx<0||xx>=W)continue;sum+=s[(yy*W+xx)*4+k];n++}}const v=s[p+k]+amt*(s[p+k]-sum/n);o[p+k]=v}o[p+3]=255}
+  im.data.set(o);g.putImageData(im,0,0)}
+ let data=c2.toDataURL("image/png");if(data.length>420000)data=c2.toDataURL("image/jpeg",0.9);return{data,w:W,h:H}}
+/* ---------- PDF: đọc chữ kèm vị trí, tự khoanh vùng hình ---------- */
+async function bkPdfLib(){const lib=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";return lib}
+async function bkReadPdf(buf){const lib=await bkPdfLib(),pdf=await lib.getDocument({data:buf.slice(0)}).promise,lines=[],pages=[];
+ for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1}),c=await pg.getTextContent(),rects=[],rows=[];
+  c.items.forEach(it=>{if(!it.str||!it.str.trim())return;const hgt=Math.abs(it.transform[3])||it.height||10,yb=vp.height-it.transform[5],r={x:it.transform[4],y:yb-hgt,w:it.width,h:hgt*1.3,s:it.str};rects.push(r);let row=rows.find(z=>Math.abs(z.yb-yb)<=3);if(!row)rows.push(row={yb,a:[],y0:r.y,y1:r.y+r.h});row.a.push({x:r.x,s:it.str});row.y0=Math.min(row.y0,r.y);row.y1=Math.max(row.y1,r.y+r.h)});
+  rows.sort((a,b)=>a.yb-b.yb).forEach(r=>{const t=r.a.sort((a,b)=>a.x-b.x).map(z=>z.s).join(" ").replace(/\s+/g," ").trim();if(t)lines.push({t,mk:false,p,y0:r.y0,y1:r.y1})});
+  pages[p]={w:vp.width,h:vp.height,rects}}
+ return{lines,pages,pdf}}
+/* tìm vùng có hình trong dải [y0,y1] (đơn vị px của canvas) – bỏ qua mọi chữ đã biết vị trí */
+function bkFigures(cv,rects,y0,y1,s){const W=cv.width;y0=Math.max(0,Math.floor(y0));y1=Math.min(cv.height,Math.ceil(y1));const H=y1-y0;if(H<20)return[];const ctx=cv.getContext("2d",{willReadFrequently:true}),d=ctx.getImageData(0,y0,W,H).data,k=s/2;
+ const ink=new Uint8Array(W*H);for(let i=0,n=W*H;i<n;i++){const p=i*4;ink[i]=(d[p]+d[p+1]+d[p+2])<675?1:0}
+ const inf=3*k;rects.forEach(r=>{const rx0=Math.max(0,Math.floor(r.x*s-inf)),rx1=Math.min(W-1,Math.ceil((r.x+r.w)*s+inf)),ry0=Math.max(0,Math.floor(r.y*s-inf-y0)),ry1=Math.min(H-1,Math.ceil((r.y+r.h)*s+inf-y0));for(let y=ry0;y<=ry1;y++)for(let x=rx0;x<=rx1;x++)ink[y*W+x]=0});
+ const rowc=new Int32Array(H);for(let y=0;y<H;y++){let c=0;for(let x=0;x<W;x++)c+=ink[y*W+x];rowc[y]=c}
+ const bands=[],gap=Math.round(18*k);let cur=null;for(let y=0;y<H;y++){if(rowc[y]>=2){if(!cur)cur={a:y,b:y};else if(y-cur.b<=gap)cur.b=y;else{bands.push(cur);cur={a:y,b:y}}}}if(cur)bands.push(cur);
+ const out=[];bands.forEach(b=>{let xa=W,xb=-1,cnt=0;for(let y=b.a;y<=b.b;y++)for(let x=0;x<W;x++)if(ink[y*W+x]){cnt++;if(x<xa)xa=x;if(x>xb)xb=x}
+  const bw=xb-xa+1,bh=b.b-b.a+1;if(bh<30*k||bw<30*k||cnt<350*k*k)return;if(bw/bh>25||bh/bw>25)return;
+  let L=xa,R=xb,T=b.a+y0,B=b.b+y0;const m=22*k;rects.forEach(r=>{const rx0=r.x*s,rx1=(r.x+r.w)*s,ry0=r.y*s,ry1=(r.y+r.h)*s;if(r.w*s<130*k&&rx1>L-m&&rx0<R+m&&ry1>T-m&&ry0<B+m){L=Math.min(L,rx0);R=Math.max(R,rx1);T=Math.min(T,ry0);B=Math.max(B,ry1)}});
+  const p=10*k;out.push({x:Math.max(0,Math.floor(L-p)),y:Math.max(0,Math.floor(T-p)),w:Math.min(W,Math.ceil(R+p))-Math.max(0,Math.floor(L-p)),h:Math.ceil(B+p)-Math.max(0,Math.floor(T-p))})});
+ return out}
+async function bkCropPdf(P,lines,qs,onProg){const s=2.2,segs=[];
+ qs.forEach((q,qi)=>{const per={};for(let li=q.i0;li<=q.i1&&li<lines.length;li++){const L=lines[li];if(!L.p)continue;(per[L.p]=per[L.p]||{y0:1e9,y1:0});per[L.p].y0=Math.min(per[L.p].y0,L.y0);per[L.p].y1=Math.max(per[L.p].y1,L.y1)}
+  const nx=qs[qi+1],nl=nx?lines[nx.i0]:null;Object.keys(per).forEach(pn=>{const sg=per[pn];sg.p=+pn;let end=P.pages[pn].h-28;if(nl&&nl.p===sg.p)end=nl.y0-1;sg.y1=Math.max(sg.y1,end);segs.push({qi,...sg})})});
+ const byPage={};segs.forEach(z=>(byPage[z.p]=byPage[z.p]||[]).push(z));let done=0;
+ for(const pn of Object.keys(byPage)){const pg=await P.pdf.getPage(+pn),vp=pg.getViewport({scale:s}),cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
+  for(const z of byPage[pn]){const figs=bkFigures(cv,P.pages[pn].rects,z.y0*s,z.y1*s,s);for(const f of figs){const c2=document.createElement("canvas");c2.width=f.w;c2.height=f.h;c2.getContext("2d").drawImage(cv,f.x,f.y,f.w,f.h,0,0,f.w,f.h);const e=await bkEnhance(c2);if(e)(qs[z.qi].imgs=qs[z.qi].imgs||[]).push(e)}}
+  done++;if(onProg)onProg(done,Object.keys(byPage).length)}}
+/* ---------- phân loại lớp / chương / mức độ ---------- */
+const bkNorm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/[^a-z0-9 ]/g," ");
+function bkToc(){return GR.map(([g,n])=>({g,name:n,chapters:chaptersOf(g).map(c=>c.name)}))}
+function bkRule(q,hint){const txt=bkNorm(q.question+" "+(q.options||[]).join(" ")+" "+(q.items||[]).map(i=>i.text).join(" ")),words=new Set(txt.split(" ").filter(w=>w.length>3));let best={g:hint||"",ci:0,sc:-1};
+ GR.forEach(([g])=>{if(hint&&g!==hint)return;chaptersOf(g).forEach((c,ci)=>{let sc=0;bkNorm(c.name+" "+c.lessons.map(l=>l.name).join(" ")).split(" ").forEach(w=>{if(w.length>3&&words.has(w))sc++});if(sc>best.sc)best={g,ci,sc}})});
+ const lv=/(tinh|van dung|giai thich|tai sao|du doan|so sanh|phan tich|giai|thiet ke|de xuat)/.test(txt)?3:/(neu|ke ten|nhan biet|la gi|thanh phan|khai niem|goi la)/.test(txt)?1:2;return{g:best.g||GR[0][0],ci:best.ci,lv,topic:""}}
+async function bkClassify(list,hint,onProg){const res=list.map(q=>bkRule(q,hint));if(!aiUrl())return res;const toc=bkToc().filter(t=>!hint||t.g===hint);
+ for(let s=0;s<list.length;s+=12){const ch=list.slice(s,s+12);onProg&&onProg(s,list.length);try{const r=await fetch(aiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({mode:"classify",toc,items:ch.map((q,k)=>({i:s+k,text:q.question+" "+(q.options||[]).map((o,i)=>"ABCD"[i]+". "+o).join(" ")}))})}),j=await r.json();
+  (j.items||[]).forEach(it=>{const t=res[it.i];if(!t)return;if(it.g&&GR.some(x=>x[0]===it.g)&&(!hint||it.g===hint)){t.g=it.g;const n=chaptersOf(it.g).length;t.ci=Number.isInteger(+it.ch)&&+it.ch>=0&&+it.ch<n?+it.ch:t.ci}if([1,2,3].includes(+it.lv))t.lv=+it.lv;t.topic=String(it.topic||"").slice(0,60);t.ai=true})}catch(e){}}
+ return res}
+/* ---------- giao diện kho ---------- */
+async function khoLoad(force){if(KHO.loading||(KHO.loaded&&!force))return;KHO.loading=true;try{const r=await NET.post("bank_list",{},true);if(!r||!r.ok)throw new Error(r&&r.error||"lỗi");KHO.items=r.items||[];KHO.loaded=true}catch(e){toast("Không tải được ngân hàng đề: "+(e.message==="noconfig"?"chưa kết nối Google Sheet":e.message),"err")}KHO.loading=false;khoRender()}
+function khoFiltered(){const f=KHO.f,q=bkNorm(f.q).trim();return KHO.items.filter(i=>(!f.g||i.grade===f.g)&&(!f.ch||i.chapter===f.ch)&&(!f.lv||+i.level===+f.lv)&&(!f.ty||i.type===f.ty)&&(!q||bkNorm(i.q.question+" "+i.topic).includes(q)))}
+function khoRender(){const m=$("main");if(!khoOn()){m.innerHTML=`<div class="card"><h2>🏦 NGÂN HÀNG ĐỀ</h2><div class="fb hint">Cần kết nối <b>Google Sheet</b> và nhập <b>khóa quản trị</b> (mục Xuất bản → Kết nối) để lưu ngân hàng đề riêng cho giáo viên. Học sinh không xem được.</div></div>`;return}
+ if(!KHO.loaded){m.innerHTML=`<div class="card"><h2>🏦 NGÂN HÀNG ĐỀ</h2><p class="muted">⏳ Đang tải…</p></div>`;khoLoad();return}
+ const f=KHO.f,all=KHO.items,list=khoFiltered(),per=20,pages=Math.max(1,Math.ceil(list.length/per));if(KHO.page>=pages)KHO.page=0;const show=list.slice(KHO.page*per,KHO.page*per+per);
+ const cnt={};all.forEach(i=>{const k=i.grade;cnt[k]=cnt[k]||[0,0,0,0];cnt[k][+i.level||2]++;cnt[k][0]++});
+ const opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+ m.innerHTML=`<div class="card"><h2>🏦 NGÂN HÀNG ĐỀ <span class="muted" style="font-size:14px">(${all.length} câu · chỉ giáo viên)</span></h2>
+ <div class="row" style="margin-bottom:8px"><button class="btn" onclick="khoImport()">⬆ Tải tài liệu vào ngân hàng</button><button class="btn" style="background:#7c3aed" onclick="khoToMix()">🔀 Đưa câu đã chọn vào Trộn đề</button><button class="btn sec" onclick="khoLoad(true)">🔄 Tải lại</button><button class="btn warn sm" onclick="khoDel()">🗑 Xóa câu đã chọn</button></div>
+ <table class="mxmt" style="margin-bottom:10px"><tr><th>Lớp</th><th>Biết</th><th>Hiểu</th><th>Vận dụng</th><th>Tổng</th></tr>${Object.keys(cnt).map(g=>`<tr><td class="h">${esc(gName(g))}</td><td>${cnt[g][1]}</td><td>${cnt[g][2]}</td><td>${cnt[g][3]}</td><td><b>${cnt[g][0]}</b></td></tr>`).join("")||'<tr><td colspan="5" class="muted">Chưa có câu hỏi.</td></tr>'}</table>
+ <div class="row" style="margin-bottom:8px"><select onchange="KHO.f.g=this.value;KHO.f.ch='';KHO.page=0;khoRender()"><option value="">Tất cả các lớp</option>${opt(GR.map(([g,n])=>[g,n]),f.g)}</select>
+ <select onchange="KHO.f.ch=this.value;KHO.page=0;khoRender()" ${f.g?"":"disabled"}><option value="">Tất cả chương</option>${f.g?opt(chaptersOf(f.g).map(c=>[c.name,c.name]),f.ch):""}</select>
+ <select onchange="KHO.f.lv=this.value;KHO.page=0;khoRender()"><option value="">Mọi mức độ</option>${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],f.lv)}</select>
+ <select onchange="KHO.f.ty=this.value;KHO.page=0;khoRender()"><option value="">Mọi dạng</option>${opt(Object.entries(KTY),f.ty)}</select>
+ <input type="search" placeholder="Tìm trong câu hỏi…" value="${esc(f.q)}" onchange="KHO.f.q=this.value;KHO.page=0;khoRender()" style="min-width:180px"></div>
+ <div class="row" style="margin-bottom:6px"><label><input type="checkbox" onchange="khoSelAll(this.checked)"> Chọn tất cả ${list.length} câu đang lọc</label><span class="muted">Đã chọn: <b>${KHO.sel.size}</b></span></div>
+ ${show.map(i=>khoCard(i)).join("")||'<div class="empty">Không có câu nào.</div>'}
+ <div class="row" style="margin-top:8px"><button class="btn sec sm" onclick="KHO.page=Math.max(0,KHO.page-1);khoRender()">◀</button><span>Trang ${KHO.page+1}/${pages}</span><button class="btn sec sm" onclick="KHO.page=Math.min(${pages-1},KHO.page+1);khoRender()">▶</button></div></div>`;
+ khoImgs(show)}
+function khoImgHTML(q){return(q.imgs||[]).map(im=>`<img class="khoimg" ${im.data?`src="${im.data}"`:`data-bid="${esc(im.id)}"`} alt="hình">`).join("")}
+function khoCard(i){const q=i.q||{},sel=KHO.sel.has(i.id);let b="";
+ if(q.type==="mc"||i.type==="mc")b=(q.options||[]).map((o,k)=>`<div style="${q.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(o)}</div>`).join("");
+ else if(i.type==="tf")b=(q.items||[]).map((it,k)=>`<div>${"abcd"[k]}) ${esc(it.text)} → <b>${it.answer==null?"?":it.answer?"Đúng":"Sai"}</b></div>`).join("");
+ else if(q.answer_text)b=`<div class="muted">Đáp án: ${esc(q.answer_text)}</div>`;
+ return `<div class="card" style="padding:8px;margin-bottom:6px;${sel?"border:2px solid #7c3aed":""}"><div class="row"><label><input type="checkbox" ${sel?"checked":""} onchange="khoSel('${i.id}',this.checked)"> <span class="pill">${esc(gName(i.grade))}</span> <span class="pill">${esc(String(i.chapter||"").slice(0,40))}</span> <span class="pill">${KLV[+i.level]||""}</span> <span class="pill">${KTY[i.type]||i.type}</span></label>${i.topic?`<span class="muted">${esc(i.topic)}</span>`:""}${i.src?`<span class="muted" style="margin-left:auto">${esc(i.src)}</span>`:""}</div><div style="margin:4px 0">${br(q.question||"")}</div>${khoImgHTML(q)}${b}</div>`}
+function khoSel(id,on){on?KHO.sel.add(id):KHO.sel.delete(id);const e=document.querySelector(".card b");khoRender()}
+function khoSelAll(on){khoFiltered().forEach(i=>on?KHO.sel.add(i.id):KHO.sel.delete(i.id));khoRender()}
+async function khoImgs(items){const need=[];items.forEach(i=>(i.q.imgs||[]).forEach(im=>{if(im.id&&!KHO.img[im.id])need.push(im.id)}));
+ const paint=()=>document.querySelectorAll("img[data-bid]").forEach(e=>{const d=KHO.img[e.dataset.bid];if(d){e.src=d;e.removeAttribute("data-bid")}});paint();
+ for(let s=0;s<need.length;s+=6){try{const r=await NET.post("bank_img_get",{ids:need.slice(s,s+6)},true);if(r&&r.ok)Object.assign(KHO.img,r.imgs)}catch(e){}paint()}}
+async function khoDel(){const ids=[...KHO.sel];if(!ids.length)return toast("Chưa chọn câu nào","err");if(!confirm(`Xóa ${ids.length} câu khỏi ngân hàng? Không khôi phục được.`))return;
+ const imgs=[];KHO.items.filter(i=>KHO.sel.has(i.id)).forEach(i=>(i.q.imgs||[]).forEach(m=>m.id&&imgs.push(m.id)));
+ try{const r=await NET.post("bank_del",{ids,imgs},true);if(!r||!r.ok)throw new Error(r&&r.error||"lỗi");KHO.items=KHO.items.filter(i=>!KHO.sel.has(i.id));KHO.sel.clear();toast("✅ Đã xóa");khoRender()}catch(e){toast("Không xóa được: "+e.message,"err")}}
+async function khoToMix(){const its=KHO.items.filter(i=>KHO.sel.has(i.id));if(!its.length)return toast("Hãy tích chọn câu cần đưa vào Trộn đề","err");toast("⏳ Đang lấy hình…");
+ const need=[];its.forEach(i=>(i.q.imgs||[]).forEach(m=>{if(m.id&&!KHO.img[m.id])need.push(m.id)}));
+ for(let s=0;s<need.length;s+=6){try{const r=await NET.post("bank_img_get",{ids:need.slice(s,s+6)},true);if(r&&r.ok)Object.assign(KHO.img,r.imgs)}catch(e){}}
+ its.forEach(i=>{const q=i.q,o={id:newId(),type:i.type,question:q.question,level:+i.level||2,explanation:q.explanation||""};if(i.type==="mc"){o.options=q.options;o.answer=q.answer}else if(i.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";
+  o.imgs=(q.imgs||[]).filter(m=>KHO.img[m.id]).map(m=>{const k="b:"+m.id;MX.imgData[k]=KHO.img[m.id];return{k,w:m.w,h:m.h}});MX.qs.push(o)});
+ MX.use={};mxSave();toast(`✅ Đã đưa ${its.length} câu vào Trộn đề`);mixOpen()}
+/* ---------- tải tài liệu vào kho ---------- */
+function khoImport(){KHO.imp={qs:[],hint:"",src:"",busy:false};khoImpHome()}
+function khoImpHome(){modal(`<h3>⬆ Tải tài liệu vào NGÂN HÀNG ĐỀ</h3><p class="muted" style="margin-top:0">Hỗ trợ Word (.docx, ảnh trong file được tách tự động), PDF có chữ (hệ thống tự khoanh vùng hình rồi cắt và làm nét) hoặc dán văn bản. Hệ thống tách câu, gợi ý lớp / chương / mức độ nhận thức; thầy/cô duyệt rồi mới lưu.</p>
+ <div class="row"><input type="file" id="ki_f" accept=".docx,.pdf,.txt"></div><textarea id="ki_t" rows="5" style="width:100%;margin:6px 0" placeholder="hoặc dán nội dung đề vào đây…">${esc(KHO.imp.src||"")}</textarea>
+ <div class="row"><label>Nguồn/ghi chú: <input type="text" id="ki_s" placeholder="VD: Đề HSG 9 năm 2025" style="width:220px"></label><label>Lớp: <select id="ki_g"><option value="">Tự nhận diện</option>${GR.map(([g,n])=>`<option value="${g}">${n}</option>`).join("")}</select></label></div>
+ <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpRun()">🔍 Đọc &amp; phân loại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="ki_msg" class="muted" style="margin-top:6px"></div>`,true)}
+const kiMsg=t=>{const e=$("ki_msg");if(e)e.innerHTML=t};
+async function khoImpRun(){const f=$("ki_f").files[0],txt=$("ki_t").value,I=KHO.imp;I.src=txt;I.hint=$("ki_g").value;I.srcName=($("ki_s").value||"").trim()||(f?f.name:"");let lines,pdfObj=null;
+ try{kiMsg("⏳ Đang đọc tài liệu…");
+  if(f){const n=f.name.toLowerCase(),buf=await f.arrayBuffer();if(n.endsWith(".docx"))lines=await impReadDocx(buf,true);else if(n.endsWith(".pdf")){pdfObj=await bkReadPdf(buf);lines=pdfObj.lines}else lines=impLines(await f.text())}
+  else if(txt.trim())lines=impLines(txt);else return kiMsg("Hãy chọn tệp hoặc dán nội dung");
+  const qs=impParse(lines);if(!qs.length)return kiMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
+  /* hình: docx → tách ảnh; pdf → cắt vùng hình */
+  let nimg=0;for(let k=0;k<qs.length;k++){const q=qs[k];if(q.imgs&&q.imgs.length&&q.imgs[0].bytes){const out=[];for(const im of q.imgs){if(!im.mime){continue}const e=await bkEnhance(im.bytes,{mime:im.mime});if(e)out.push(e)}q.imgs=out}nimg+=(q.imgs||[]).length}
+  if(pdfObj){kiMsg("⏳ Đang tìm và cắt hình trong PDF…");try{await bkCropPdf(pdfObj,lines,qs,(a,b)=>kiMsg(`⏳ Cắt hình: trang ${a}/${b}`))}catch(e){kiMsg("⚠ Không cắt được hình: "+esc(e.message))}}
+  kiMsg("⏳ Đang phân loại lớp, chương, mức độ…");const cl=await bkClassify(qs,I.hint,(a,b)=>kiMsg(`⏳ AI phân loại ${a}/${b}…`));
+  I.qs=qs.map((q,k)=>{const c=cl[k],chs=chaptersOf(c.g);return{...q,grade:c.g,chapter:(chs[c.ci]||chs[0]||{}).name||"",level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true}});khoImpReview()}
+ catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
+const kiMiss=q=>q.type==="mc"?q.answer<0:q.type==="tf"?q.items.some(i=>i.answer==null):false;
+function khoImpReview(){const qs=KHO.imp.qs,miss=qs.filter(q=>q.ok&&kiMiss(q)).length,nimg=qs.reduce((a,q)=>a+(q.imgs||[]).length,0),opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+ modal(`<h3>📋 Duyệt ${qs.length} câu (${nimg} hình)</h3>
+ <div class="fb ${miss?"hint":"good"}">${miss?`⚠ ${miss} câu chưa có đáp án (❓). ${aiUrl()?`<button class="btn sm" style="background:#7c3aed" onclick="khoSolve()">✨ AI soạn đáp án</button>`:""}`:"✅ Tất cả câu đã có đáp án."} ${qs.some(q=>q.ai)?"🤖 Lớp/chương/mức độ do AI gợi ý, hãy kiểm tra lại.":"Lớp/chương/mức độ gợi ý theo nội dung, hãy kiểm tra lại."}</div><div id="ki_msg" class="muted"></div>
+ <div class="row" style="margin:6px 0"><span>Đặt cho tất cả:</span><select onchange="khoAll('level',+this.value)"><option value="">Mức độ…</option>${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],"")}</select></div>
+ <div style="max-height:52vh;overflow:auto">${qs.map((q,i)=>`<div class="card" style="padding:8px;margin-bottom:6px;${q.ok?"":"opacity:.5"}"><div class="row"><label><input type="checkbox" ${q.ok?"checked":""} onchange="KHO.imp.qs[${i}].ok=this.checked;khoImpReview()"> <b>Câu ${i+1}</b> · ${KTY[q.type]||"Tự luận"}${kiMiss(q)?" ❓":""}</label></div>
+  <div class="row" style="margin:4px 0"><select onchange="KHO.imp.qs[${i}].grade=this.value;KHO.imp.qs[${i}].chapter=(chaptersOf(this.value)[0]||{}).name||'';khoImpReview()">${opt(GR.map(([g,n])=>[g,n]),q.grade)}</select><select style="max-width:260px" onchange="KHO.imp.qs[${i}].chapter=this.value">${opt(chaptersOf(q.grade).map(c=>[c.name,c.name]),q.chapter)}</select><select onchange="KHO.imp.qs[${i}].level=+this.value">${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],q.level)}</select>${q.type==="mc"?`<select onchange="KHO.imp.qs[${i}].answer=+this.value;khoImpReview()">${opt([[-1,"❓ đáp án"],...q.options.map((_,k)=>[k,"Đáp án "+"ABCD"[k]])],q.answer)}</select>`:""}</div>
+  <div>${br(q.question)}</div>${(q.imgs||[]).map(m=>`<img class="khoimg" src="${m.data}">`).join("")}${q.type==="mc"?q.options.map((o,k)=>`<div style="${q.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(o)}</div>`).join(""):q.type==="tf"?q.items.map((it,k)=>`<div>${"abcd"[k]}) ${esc(it.text)} → <select onchange="KHO.imp.qs[${i}].items[${k}].answer=this.value===''?null:this.value==='1';khoImpReview()">${opt([["","❓"],[1,"Đúng"],[0,"Sai"]],it.answer==null?"":it.answer?1:0)}</select></div>`).join(""):""}</div>`).join("")}</div>
+ <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpSave()">💾 Lưu ${qs.filter(q=>q.ok&&!kiMiss(q)).length} câu vào ngân hàng</button><button class="btn sec" onclick="khoImpHome()">⬅ Quay lại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div>`,true)}
+function khoAll(k,v){if(!v)return;KHO.imp.qs.forEach(q=>q[k]=v);khoImpReview()}
+async function khoSolve(){const I=KHO.imp,todo=I.qs.map((q,i)=>({q,i})).filter(x=>x.q.ok&&kiMiss(x.q));kiMsg("⏳ AI đang soạn đáp án…");
+ try{for(let s=0;s<todo.length;s+=6){const ch=todo.slice(s,s+6),r=impNorm(await impAI({solve:ch.map(x=>({type:x.q.type,question:x.q.question,options:x.q.options,items:x.q.items?x.q.items.map(i=>({text:i.text})):undefined}))}));
+   ch.forEach((x,k)=>{const a=r[k];if(!a||a.type!==x.q.type)return;if(a.type==="mc"&&a.answer>=0)x.q.answer=a.answer;if(a.type==="tf"&&a.items.length===x.q.items.length)x.q.items.forEach((it,j)=>it.answer=a.items[j].answer);if(a.explanation)x.q.explanation=a.explanation})}
+  khoImpReview()}catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
+async function khoImpSave(){const I=KHO.imp,sel=I.qs.filter(q=>q.ok&&!kiMiss(q));if(!sel.length)return toast("Chưa có câu hợp lệ để lưu","err");let n=0;const items=[];
+ try{for(const q of sel){const imgs=[];for(const m of q.imgs||[]){const id=newId();kiMsg(`⏳ Đang lưu hình… (${n+1}/${sel.length})`);const r=await NET.post("bank_img_put",{id,data:m.data},true);if(!r||!r.ok)throw new Error(r&&r.error==="imgbig"?"Một hình quá lớn":"Không lưu được hình");KHO.img[id]=m.data;imgs.push({id,w:m.w,h:m.h})}
+   const id=newId(),o={question:q.question,type:q.type,explanation:q.explanation||""};if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(imgs.length)o.imgs=imgs;
+   items.push({id,grade:q.grade,chapter:q.chapter,level:q.level,type:q.type,topic:q.topic,src:I.srcName,q:o});n++}
+  for(let s=0;s<items.length;s+=15){kiMsg(`⏳ Đang lưu câu hỏi… (${Math.min(items.length,s+15)}/${items.length})`);const r=await NET.post("bank_put",{items:items.slice(s,s+15)},true);if(!r||!r.ok)throw new Error("Không lưu được câu hỏi")}
+  items.forEach(it=>KHO.items.push({...it,created:"vừa xong"}));closeModal();toast(`✅ Đã lưu ${items.length} câu vào ngân hàng`);if(V.adm==="kho")khoRender()}
+ catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}. Các câu đã lưu trước đó vẫn còn trong ngân hàng.</span>`)}}
 
 /* ====== KHỞI ĐỘNG ====== */
 applyView();
