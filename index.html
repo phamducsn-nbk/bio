@@ -1410,6 +1410,7 @@ function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*
   if(q.type==="mc"){o.options=q.options;o.answer=q.ans==null?-1:q.ans}else if(q.type==="tf"){o.items=q.items}else{o.answer_text=impTxt(q.exp||"")}
   if(o.question)qs.push(o);q=null};
  for(let li=0;li<lines.length;li++){const L=lines[li];let t=L.t,m=t.match(QS);
+  if(!m&&/^PHẦN\s+(?:I{1,3}|IV|V|\d)\b/i.test(t))continue;
   if(m){fin(li-1);q={stem:m[1],options:[],items:[],ans:null,exp:"",tfkey:null,i0:li,imgs:[...(L.imgs||[])]};mode="stem";
    const im=m[1].match(/^(.*?)\s+A\s*[.)]\s(.*)$/);if(im&&/\sB\s*[.)]\s/.test(im[2])){q.stem=im[1];("A. "+im[2]).split(/\s+(?=[B-D]\s*[.)]\s)/).forEach(p=>{const mm=p.match(OP);if(mm)q.options.push({t:mm[2],mk:false})});mode="opt"}continue}
   if(!q)continue;
@@ -1487,7 +1488,7 @@ function impUnspace(t){t=String(t).normalize("NFC");const tk=t.split(" ");if(tk.
   if(glue&&IMP_FIN.test(w.toLowerCase())&&!(tk[i+1]&&IMP_DIA(tk[i+1]))){o[o.length-1]+=w;glue=false;continue}glue=false;o.push(w)}
  return o.join(" ")}
 const IMP_URL=/(?:https?:\/\/|www\.)[^\s)\]?,;"]+|(?<![\p{L}\d])[\w-]+\.(?:com|vn|net|org|info|edu\.vn|me|ly)(?![\p{L}\d])(?:\/[^\s)\]?,;"]*)?/giu,IMP_MAIL=/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,IMP_TEL=/(?<!\d)(?:\+?84|0)[\s.\-]?\d{2,3}[\s.\-]?\d{3}[\s.\-]?\d{3,4}(?!\d)/g,
- IMP_STRONG=/(facebook|youtube|zalo|tiktok|telegram|instagram|fanpage|subscribe|hotline|fb\.com|messenger)/,IMP_WEAK=/^(giáo viên|gv|thầy|cô|người soạn|biên soạn|soạn bởi|sưu tầm|tổng hợp|tác giả|nguồn|liên hệ|đăng ký|tải (?:tài liệu|đề)|theo dõi|tham gia|admin|group|fanpage|page|website)\s*[:\-–]/i,IMP_KEEP=/^\s*(?:(?:Câu|CÂU|Bài|BÀI|Question)\s*\d+|[A-Da-d]\s*[.)])/;
+ IMP_STRONG=/(facebook|youtube|zalo|tiktok|telegram|instagram|fanpage|subscribe|hotline|fb\.com|messenger)/,IMP_WEAK=/^(giáo viên|gv|thầy|cô|người soạn|biên soạn|soạn bởi|sưu tầm|tổng hợp|tác giả|nguồn|liên hệ|đăng ký|tải (?:tài liệu|đề)|theo dõi|tham gia|admin|group|fanpage|page|website)\s*[:\-–]/i,IMP_KEEP=/^\s*(?:(?:Câu|CÂU|Bài|BÀI|Question)\s*\d+|[A-Da-d]\s*[.)]|(?:Đáp án|ĐÁP ÁN|Đ\/A|Key|Answer|Hướng dẫn|Lời giải|Giải thích|HD|Gợi ý)\s*[:：.]?)/i;
 function impClean(lines){const cnt={},key=t=>bkNormT(t).replace(/\d+/g,"#").trim();
  lines.forEach(L=>{const k=key(L.t);if(k.length>=6&&k.length<=90&&!IMP_KEEP.test(L.t))cnt[k]=(cnt[k]||0)+1});
  return lines.map(L=>{if(L.imgs&&!L.t)return L;let t=impUnspace(L.t);const keep=IMP_KEEP.test(t),n=bkNormT(t);
