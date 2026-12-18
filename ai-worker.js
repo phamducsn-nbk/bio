@@ -62,7 +62,7 @@ export default{
    const solve=Array.isArray(b.solve)?b.solve.slice(0,8):null,text=cut(b.text,14000),img=typeof b.image==='string'&&/^data:image\/(jpeg|png|webp|gif);base64,/.test(b.image)&&b.image.length<7000000?b.image:'';
    if(!solve&&!text.trim()&&!img)return out({error:'Thiếu nội dung đề'},400);
    try{
-    const user=solve?'SOLVE: hãy điền đáp án (và explanation) cho '+solve.length+' câu sau, giữ đúng thứ tự:\n'+JSON.stringify(solve):'TEXT của đề:\n'+text;
+    const user=solve?'SOLVE: hãy điền đáp án (và explanation) cho '+solve.length+' câu sau, giữ đúng thứ tự. Nếu câu có trường known thì đó là ĐÁP ÁN GIÁO VIÊN ĐÃ CHỐT: giữ nguyên đáp án đó (đặt answer tương ứng), chỉ viết explanation đúng với đáp án ấy:\n'+JSON.stringify(solve):'TEXT của đề:\n'+text;
     const content=img?[{type:'image',source:{type:'base64',media_type:img.slice(5,img.indexOf(';')),data:img.slice(img.indexOf(',')+1)}},{type:'text',text:'ẢNH chụp/ảnh màn hình một phần đề kiểm tra. Hãy đọc chính xác chữ trong ảnh (sửa lỗi chữ bị dãn cách hoặc dính), tách thành các câu hỏi có cấu trúc. Với câu có hình minh họa/sơ đồ/bảng, thêm trường figure {x0,y0,x1,y1} là khung chứa hình theo thang 0-1000 so với ảnh (gốc ở góc trên trái), không chép nội dung hình vào chữ.'}]:user;
     const t=await call(PARSE_SYSTEM,[{role:'user',content}],8000);
     const m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('no json');

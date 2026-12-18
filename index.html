@@ -322,6 +322,19 @@ canvas.zi{display:block;max-width:100%;border-radius:8px;cursor:zoom-in;-webkit-
 .pill.km{background:#eef2ff;border:1px solid #c7d2fe;font-size:12px;line-height:1.5;white-space:normal}
 .kieimgs{margin:4px 0}.kieit{display:inline-block;vertical-align:top;margin:0 8px 6px 0;max-width:100%}.kieit .row{gap:4px;margin-top:2px}
 #kie_cv{max-width:none}
+/* ÔN TẬP – KIỂM TRA */
+.chh.rvh{background:linear-gradient(90deg,#fef3c7,#ffedd5);border:2px solid #fdba74;margin-top:10px;font-weight:900}
+.chh.rvh .ar{transform:rotate(90deg)}
+.rvpaper{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:18px 22px;line-height:1.65;max-height:78vh;overflow:auto;-webkit-user-select:none;user-select:none}
+.rvpaper p{margin:.35em 0}.rvpaper h2,.rvpaper h3,.rvpaper h4,.rvpaper h5,.rvpaper h6{margin:.7em 0 .3em}
+.rvpaper .rvn{display:inline-block;min-width:18px}
+.rvim{max-width:100%;height:auto;vertical-align:middle;border-radius:4px}
+.rvt{border-collapse:collapse;margin:8px 0;max-width:100%}.rvt td{border:1px solid #94a3b8;padding:4px 8px;vertical-align:top}
+.mth{font-family:"Cambria Math",Georgia,serif}
+.rvdoc{margin-top:6px}
+.rvslide{background:#fff;border:2px solid #cbd5e1;border-radius:12px;padding:14px 18px;margin:10px 0;line-height:1.6;-webkit-user-select:none;user-select:none}
+.rvsn{font-size:12px;color:#64748b;font-weight:800;margin-bottom:4px}.rvst{font-size:1.25em;font-weight:900;color:#166534;margin-bottom:6px}
+.rvimgs{margin:4px 0}
 
 </style>
 </head>
@@ -501,7 +514,7 @@ function skipStu(){try{sessionStorage.setItem("kh_skip","1")}catch(e){}$("gate")
 
 /* ---------- điều hướng ---------- */
 let V={name:"home",g:null,lesson:null,sec:"map",adm:"bank"},openCh={};
-function go(v){if(!leaveTest())return;if(v&&v.name==="home")V.topic=null;Object.assign(V,v);render();scrollTo(0,0)}
+function go(v){if(!leaveTest())return;if(v&&v.name==="home")V.topic=null;if(v&&(v.name!=="grade"||!("rv" in v)))v.rv=null;Object.assign(V,v);render();scrollTo(0,0)}
 function navHTML(){let h=`<button class="${V.name==="home"?"on":""}" onclick="go({name:'home'})">🏠 Trang chủ</button>`;
  h+=GR.map(([g,n])=>`<button class="${(V.name==="grade"||V.name==="lesson")&&V.g===g?"on":""}" onclick="go({name:'grade',g:'${g}',lesson:null})">${n}</button>`).join("");
  if(window.NET&&NET.on()&&!isTeacher())h+=`<button class="${V.name==="online"?"on":""}" onclick="go({name:'online'})">🌐 Thi online</button>`;
@@ -640,7 +653,8 @@ function parseBulk(text){let lines=String(text||"").normalize("NFC").replace(/\r
 const typeName={mc:"Trắc nghiệm",tf:"Đúng/Sai"};
 function tfPoints(nc,n){if(n===4)return[0,.1,.25,.5,1][nc];return n?nc/n:0}
 function lvPill(q){return `<span class="pill l${q.level||1}">${LV[q.level||1]}</span>`}
-function menuHTML(g){const chs=chaptersOf(g);
+function menuHTML(g){return menuHTML0(g)+rvMenu(g)}
+function menuHTML0(g){const chs=chaptersOf(g);
  if(!chs.length)return `<div class="empty">Mục lục ${gName(g)} đang được cập nhật.${isTeacher()?`<br><button class="btn sm" style="margin-top:8px" onclick="admGrade='${g}';go({name:'adm',adm:'toc'})">📚 Nhập mục lục</button>`:""}</div>`;
  const T=V.topic,has=l=>!T||!!secFind(l,T);
  return chs.map(c=>{const nl=T?c.lessons.filter(has).length:0,open=openCh[c.id]??((V.lesson&&c.lessons.some(l=>l.id===V.lesson))||(T&&nl>0));
@@ -648,11 +662,11 @@ function menuHTML(g){const chs=chaptersOf(g);
 let sideShow=false;
 function topicInfo(){const T=V.topic;if(!T)return null;const r=HS.find(x=>x[0]===T);if(r)return r;let nm="";for(const [g] of GR){for(const l of lessonsOf(g)){const f=secFind(l,T);if(f){nm=f[1];return[T,nm,f[2],0,{}]}}}return null}
 function topicChip(){const r=topicInfo();return r?`<div class="topic-chip">💡 Đang học theo: <b>${r[2]&&r[2]!=="📌"?r[2]+" ":""}${esc(r[1])}</b><br><small>Các bài có mục này được tô sáng.</small> <a href="#" onclick="event.preventDefault();V.topic=null;gradeRender()">✖ Xem tất cả bài</a></div>`:""}
-function pickLesson(id){if(!leaveTest())return;handOff(true);V.name="lesson";V.lesson=id;{const l0=findLesson(id),f=secFind(l0,V.topic);V.sec=f?f[0]:((window.SEC&&SEC.first&&SEC.first(l0).length)?"guide":(lessonSecs(l0).some(x=>x[0]===V.sec)?V.sec:"map"))}store.set("kh_last",{lesson:id,sec:V.sec});sideShow=false;gradeRender();keepView()}
+function pickLesson(id){if(!leaveTest())return;V.rv=null;handOff(true);V.name="lesson";V.lesson=id;{const l0=findLesson(id),f=secFind(l0,V.topic);V.sec=f?f[0]:((window.SEC&&SEC.first&&SEC.first(l0).length)?"guide":(lessonSecs(l0).some(x=>x[0]===V.sec)?V.sec:"map"))}store.set("kh_last",{lesson:id,sec:V.sec});sideShow=false;gradeRender();keepView()}
 function gradeRender(){const _sy=scrollY,_ss=$("side")?.scrollTop||0,_sb=document.querySelector("#side .body")?.scrollTop||0;const g=V.g,l=V.lesson&&findLesson(V.lesson);if(V.lesson&&(!l||l.g!==g)){V.lesson=null;V.name="grade"}
  const ls=lessonsOf(g);
- $("main").innerHTML=`<div class="lay"><aside id="side" class="card ${sideShow?"show":""}"><button id="sidebtn" class="btn sec" onclick="sideShow=!sideShow;handForce=sideShow;gradeRender()">📚 ${V.lesson?"Đổi bài khác":"Chọn chương, bài"} ▾</button><div class="body"><div class="side-h">${GR.find(x=>x[0]===g)[2]} ${gName(g)} · Chương &amp; bài</div>${topicChip()}${menuHTML(g)}</div></aside><section id="content">${V.lesson?lessonHTML(findLesson(V.lesson)):gradeWelcome(g,ls)}</section></div>`;
- if(V.lesson)secRender();fitBanner();{const a=$("side"),b=document.querySelector("#side .body");if(a)a.scrollTop=_ss;if(b)b.scrollTop=_sb;scrollTo(0,_sy)}handHint()}
+ $("main").innerHTML=`<div class="lay"><aside id="side" class="card ${sideShow?"show":""}"><button id="sidebtn" class="btn sec" onclick="sideShow=!sideShow;handForce=sideShow;gradeRender()">📚 ${V.lesson?"Đổi bài khác":"Chọn chương, bài"} ▾</button><div class="body"><div class="side-h">${GR.find(x=>x[0]===g)[2]} ${gName(g)} · Chương &amp; bài</div>${topicChip()}${menuHTML(g)}</div></aside><section id="content">${V.lesson?lessonHTML(findLesson(V.lesson)):V.rv?rvView(g):gradeWelcome(g,ls)}</section></div>`;
+ if(V.lesson)secRender();else if(V.rv)rvAfter();fitBanner();{const a=$("side"),b=document.querySelector("#side .body");if(a)a.scrollTop=_ss;if(b)b.scrollTop=_sb;scrollTo(0,_sy)}handHint()}
 function handOff(on){if(on===true)handForce=false;try{if(on===undefined)return sessionStorage.getItem("kh_hand")==="1";if(on)sessionStorage.setItem("kh_hand","1");else sessionStorage.removeItem("kh_hand")}catch(e){return false}}
 function handAdd(t,mode){if(!t)return;t.classList.add(mode==="tile"?"hint-g":"hint-t");if(mode==="up")t.classList.add("up");const h=document.createElement("span");h.className="hand"+(mode==="up"?" up":mode==="tile"?" tile":"");h.textContent=mode==="left"?"👈":"👆";h.setAttribute("aria-hidden","true");t.append(h)}
 function handClear(){document.querySelectorAll(".hand").forEach(x=>x.remove());document.querySelectorAll(".hint-t,.hint-g").forEach(x=>x.classList.remove("hint-t","hint-g","up"))}
@@ -776,7 +790,7 @@ function qpClose(){QP=null;const d=$("qpan");if(d)d.remove()}
 function qpToggle(){qpOpenState=!qpOpenState;const d=$("qpan");if(d)d.classList.toggle("open",qpOpenState)}
 function qpSet(states){/* states: {id:0|1|2} */if(!QP)return;let n=0,t=0;Object.entries(states).forEach(([id,v])=>{const e=$("qpc_"+id);if(e){e.classList.toggle("done",v===2);e.classList.toggle("part",v===1)}t++;if(v===2)n++});const a=$("qpsum"),b=$("qpcnt");if(a)a.textContent=`${n}/${t}`;if(b)b.textContent=` ${n}/${t}`}
 let T=null,tTimer=null,TC={scope:"lesson",mc:null,tf:null,time:null,sel:[],diff:null};
-function leaveTest(){if(window.NET&&NET.busy()){toast("Con đang làm bài thi online, hãy nộp bài trước khi rời đi.","err");return false}if(T&&!T.done){if(!confirm("Con đang làm bài kiểm tra. Rời khỏi bây giờ sẽ mất bài làm. Con chắc chắn?"))return false;clearInterval(tTimer);T=null;qpClose()}return true}
+function leaveTest(){if(window.NET&&NET.busy()){toast("Con đang làm bài thi online, hãy nộp bài trước khi rời đi.","err");return false}if(typeof RT!=="undefined"&&RT){if(RT.on&&!RT.done){if(!confirm("Con đang làm bài kiểm tra thử. Rời khỏi bây giờ sẽ mất bài làm. Con chắc chắn?"))return false;rtStop()}RT=null}if(typeof RW!=="undefined"&&RW.ed&&RW.dirty){if(!confirm("Bài kiểm tra thử đang soạn chưa lưu. Rời đi sẽ mất thay đổi. Vẫn rời đi?"))return false;RW.ed=null;RW.dirty=false}if(T&&!T.done){if(!confirm("Con đang làm bài kiểm tra. Rời khỏi bây giờ sẽ mất bài làm. Con chắc chắn?"))return false;clearInterval(tTimer);T=null;qpClose()}return true}
 function poolOf(scope){const l=findLesson(V.lesson);let ids=scope==="lesson"?[l.id]:scope==="chapter"?l.ch.lessons.map(x=>x.id):scope==="pick"?TC.sel:lessonsOf(l.g).map(x=>x.id);return D.questions.filter(q=>ids.includes(q.lesson))}
 const DIFFN={e:"Dễ",m:"Trung bình",h:"Khó"},DIFFW={e:[6,3,1],m:[3,4,3],h:[1,3,6]};
 function pickDiff(arr,n,d){arr=shuffle(arr.slice());if(!d||n>=arr.length)return arr.slice(0,n);const by=[1,2,3].map(v=>arr.filter(q=>(q.level||1)===v)),w=DIFFW[d],tot=10,cnt=w.map(x=>Math.round(n*x/tot));
@@ -1148,7 +1162,7 @@ $("restoreIn").onchange=function(){importData(this.files[0]);this.value=""};
 function importData(file){if(!file)return;const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(!d||d.app!=="khtn"||!d.cur)return toast("Tệp không đúng định dạng của trang này","err");
   if(!confirm(`Tệp có ${(d.questions||[]).length} câu hỏi và ${(d.materials||[]).length} tài liệu.\nKhôi phục sẽ THAY THẾ dữ liệu hiện tại. Tiếp tục?`))return;
   D={cur:d.cur,questions:d.questions,cfg:d.cfg};fixD();materials=cleanMats(d.materials);Object.keys(urlCache).forEach(k=>delete urlCache[k]);saveD();try{await idbReplaceAll(materials)}catch(e){toast("Không lưu được tài liệu – bộ nhớ có thể đầy.","err")}toast("✅ Đã khôi phục dữ liệu");render()}catch(e){toast("Không đọc được tệp","err")}};r.readAsText(file)}
-async function resetAll(){if(!confirm("Xóa TẤT CẢ mục lục, câu hỏi và tài liệu?\nNên tải tệp sao lưu trước."))return;D={cur:{},questions:[],cfg:D.cfg};fixD();materials=[];try{await idbClear()}catch(e){}saveD();toast("Đã xóa dữ liệu");render()}
+async function resetAll(){if(!confirm("Xóa TẤT CẢ mục lục, câu hỏi và tài liệu?\nNên tải tệp sao lưu trước."))return;D={cur:{},questions:[],cfg:Object.assign({},D.cfg,{rv:null})};fixD();materials=[];try{await idbClear()}catch(e){}saveD();toast("Đã xóa dữ liệu");render()}
 
 /* ---------- dung lượng tài liệu & nén ảnh ---------- */
 function sizeCard(){const est=estPub(),big=est>LIMIT,list=materials.filter(m=>m.kind==="file").map(m=>({m,sz:(m.data||"").length})).sort((a,b)=>b.sz-a.sz);
@@ -1782,8 +1796,8 @@ async function khoMove(to){if(!to)return;const its=KHO.items.filter(i=>KHO.sel.h
  try{for(let s=0;s<its.length;s+=15){const ch=its.slice(s,s+15).map(i=>{const q={...i.q};if(to==="chung")delete q.kho;else q.kho=to;return{id:i.id,grade:i.grade,chapter:i.chapter,level:i.level,type:i.type,topic:i.topic,src:i.src,q}});const r=await NET.post("bank_put",{items:ch},true);if(!r||!r.ok)throw new Error("Không chuyển được");ch.forEach(c=>{const it=KHO.items.find(x=>x.id===c.id);if(it)it.q=c.q})}
   KHO.sel.clear();toast(`✅ Đã chuyển ${its.length} câu sang “${khoName(to)}”`);khoRender()}catch(e){toast(e.message,"err")}}
 /* ----- gán nhiều lớp / chương / bài ----- */
-const kmGet=(ctx,i)=>ctx==="ed"?KHO.ed.q:KHO.imp.qs[i];
-function kmRe(ctx){ctx==="ed"?khoEditRender():khoImpReview()}
+const kmGet=(ctx,i)=>ctx==="ed"?KHO.ed.q:ctx==="rv"?RW.ed.t.qs[i]:KHO.imp.qs[i];
+function kmRe(ctx){ctx==="ed"?khoEditRender():ctx==="rv"?rvEdRender():khoImpReview()}
 function kmSync(q){const m=q.maps&&q.maps[0];q.grade=m?m.g:"";q.chapter=m?m.ch:""}
 function kmDel(ctx,i,k){const q=kmGet(ctx,i);q.maps.splice(k,1);kmSync(q);kmRe(ctx)}
 function kmOpen(ctx,i){const q=kmGet(ctx,i);q._add=q._add?null:{g:(q.maps[0]&&q.maps[0].g)||GR[0][0],ci:0,li:-1};kmRe(ctx)}
@@ -1865,19 +1879,22 @@ function khoImpHome(){modal(`<h3>⬆ Tải tài liệu vào NGÂN HÀNG ĐỀ</h
  <div class="row"><label>Nguồn/ghi chú: <input type="text" id="ki_s" placeholder="VD: Đề HSG 9 năm 2025" style="width:220px"></label><label>Lớp: <select id="ki_g"><option value="">Tự nhận diện</option>${GR.map(([g,n])=>`<option value="${g}">${n}</option>`).join("")}</select></label></div>
  <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpRun()">🔍 Đọc &amp; phân loại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="ki_msg" class="muted" style="margin-top:6px"></div>`,true)}
 const kiMsg=t=>{const e=$("ki_msg");if(e)e.innerHTML=t};
-async function khoImpRun(){const f=$("ki_f").files[0],txt=$("ki_t").value,I=KHO.imp;I.src=txt;I.hint=$("ki_g").value;I.srcName=($("ki_s").value||"").trim()||(f?f.name:"");let lines,pdfObj=null;
- try{kiMsg("⏳ Đang đọc tài liệu…");
-  const files=[...($("ki_f").files||[])];let qs;
-  if(files.length&&files.every(x=>x.type.startsWith("image/"))){qs=[];for(let fi=0;fi<files.length;fi++){qs.push(...await impFromImage(files[fi],t=>kiMsg(`⏳ ${t} (ảnh ${fi+1}/${files.length})`)))}}
-  else{if(files.length){const f0=files[0],n=f0.name.toLowerCase(),buf=await f0.arrayBuffer();if(n.endsWith(".docx"))lines=await impReadDocx(buf,true);else if(n.endsWith(".pdf")){pdfObj=await bkReadPdf(buf);lines=pdfObj.lines}else lines=impLines(await f0.text())}
-  else if(txt.trim())lines=impLines(txt);else return kiMsg("Hãy chọn tệp hoặc dán nội dung");
+/* đọc tài liệu (Word/PDF/ảnh/văn bản) → danh sách câu kèm hình; dùng chung cho Ngân hàng đề và Kiểm tra thử */
+async function bkExtract(files,txt,msg){let lines,pdfObj=null,qs;
+ if(files.length&&files.every(x=>x.type.startsWith("image/"))){qs=[];for(let fi=0;fi<files.length;fi++){qs.push(...await impFromImage(files[fi],t=>msg(`⏳ ${t} (ảnh ${fi+1}/${files.length})`)))}}
+ else{if(files.length){const f0=files[0],n=f0.name.toLowerCase(),buf=await f0.arrayBuffer();if(n.endsWith(".docx"))lines=await impReadDocx(buf,true);else if(n.endsWith(".pdf")){pdfObj=await bkReadPdf(buf);lines=pdfObj.lines}else lines=impLines(await f0.text())}
+  else if(txt.trim())lines=impLines(txt);else throw new Error("Hãy chọn tệp hoặc dán nội dung");
   lines=impClean(lines);if(pdfObj)pdfObj.lines=lines;qs=impParse(lines)}
+ if(!qs.length)return[];
+ qs.forEach(q=>{q.imgs=q.imgs||[]});
+ for(let k=0;k<qs.length;k++){const q=qs[k];if(q.imgs&&q.imgs.length&&q.imgs[0].bytes){const out=[];for(const im of q.imgs){if(!im.mime){continue}const e=await bkEnhance(im.bytes,{mime:im.mime});if(e){const key="dx_"+newId();BKSRC[key]=URL.createObjectURL(new Blob([im.bytes],{type:im.mime}));e.src={key,r:{...e.box}};(q.pgs=q.pgs||[]).push({key,p:1,r:{x:0,y:0,w:e.box.x*2+e.box.w,h:e.box.y*2+e.box.h}});out.push(e)}}q.imgs=out}}
+ if(pdfObj){msg("⏳ Đang tìm và cắt hình trong PDF…");try{await bkCropPdf(pdfObj,lines,qs,(a,b)=>msg(`⏳ Cắt hình: trang ${a}/${b}`))}catch(e){msg("⚠ Không cắt được hình: "+esc(e.message))}}
+ {const hs={};qs.forEach(q=>(q.imgs||[]).forEach(m=>{m.h2=bkHash(m.data);hs[m.h2]=(hs[m.h2]||0)+1}));qs.forEach(q=>q.imgs=(q.imgs||[]).filter(m=>hs[m.h2]<3))}
+ return qs}
+async function khoImpRun(){const f=$("ki_f").files[0],txt=$("ki_t").value,I=KHO.imp;I.src=txt;I.hint=$("ki_g").value;I.srcName=($("ki_s").value||"").trim()||(f?f.name:"");
+ try{kiMsg("⏳ Đang đọc tài liệu…");
+  const qs=await bkExtract([...($("ki_f").files||[])],txt,kiMsg);
   if(!qs.length)return kiMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
-  qs.forEach(q=>{q.imgs=q.imgs||[]});
-  /* hình: docx → tách ảnh; pdf → cắt vùng hình */
-  let nimg=0;for(let k=0;k<qs.length;k++){const q=qs[k];if(q.imgs&&q.imgs.length&&q.imgs[0].bytes){const out=[];for(const im of q.imgs){if(!im.mime){continue}const e=await bkEnhance(im.bytes,{mime:im.mime});if(e){const key="dx_"+newId();BKSRC[key]=URL.createObjectURL(new Blob([im.bytes],{type:im.mime}));e.src={key,r:{...e.box}};(q.pgs=q.pgs||[]).push({key,p:1,r:{x:0,y:0,w:e.box.x*2+e.box.w,h:e.box.y*2+e.box.h}});out.push(e)}}q.imgs=out}nimg+=(q.imgs||[]).length}
-  if(pdfObj){kiMsg("⏳ Đang tìm và cắt hình trong PDF…");try{await bkCropPdf(pdfObj,lines,qs,(a,b)=>kiMsg(`⏳ Cắt hình: trang ${a}/${b}`))}catch(e){kiMsg("⚠ Không cắt được hình: "+esc(e.message))}}
-  {const hs={};qs.forEach(q=>(q.imgs||[]).forEach(m=>{m.h2=bkHash(m.data);hs[m.h2]=(hs[m.h2]||0)+1}));qs.forEach(q=>q.imgs=(q.imgs||[]).filter(m=>hs[m.h2]<3))}
   kiMsg("⏳ Đang phân loại lớp, chương, mức độ…");const cl=await bkClassify(qs,I.hint,(a,b)=>kiMsg(`⏳ AI phân loại ${a}/${b}…`));
   I.qs=qs.map((q,k)=>{const c=cl[k];return{...q,maps:c.maps,level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true}});I.kho=I.kho||(KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung");khoImpReview()}
  catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
@@ -1931,6 +1948,256 @@ async function khoEditSave(){const E=KHO.ed,q=E.q,it=E.item;if(!q.maps.length)re
  catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 
 function bkHash(s){let h=5381;for(let i=0;i<s.length;i+=7)h=((h<<5)+h+s.charCodeAt(i))|0;return h+":"+s.length}
+
+/* ====== ÔN TẬP – KIỂM TRA (cuối menu mỗi lớp): ĐỀ CƯƠNG · HƯỚNG DẪN ÔN TẬP · KIỂM TRA THỬ ====== */
+let RW={ed:null,dirty:false,pre:null},RT=null,rtTimer=null;
+const RVK=[["dc","📄","ĐỀ CƯƠNG",".pdf,.docx","PDF hoặc Word (.docx)"],["hd","🧭","HƯỚNG DẪN ÔN TẬP",".pdf,.docx,.pptx","PDF, Word (.docx) hoặc PowerPoint (.pptx)"],["kt","⏱","KIỂM TRA THỬ","",""]];
+const rvKey=(g,k)=>"rv:"+g+":"+k;
+const rvTests=g=>((D.cfg.rv||{}).tests||[]).filter(t=>t.g===g);
+function rvAll(){D.cfg.rv=D.cfg.rv||{tests:[]};D.cfg.rv.tests=D.cfg.rv.tests||[];return D.cfg.rv.tests}
+function rvCount(g,k){return k==="kt"?rvTests(g).filter(t=>isTeacher()||!t.hidden).length:matsOf(rvKey(g,k),"f").length}
+function rvMenu(g){return `<div class="chh rvh open" style="cursor:default"><span class="ar">▸</span>📝 ÔN TẬP – KIỂM TRA</div><div class="chl open">${RVK.map(([k,ic,nm])=>{const n=rvCount(g,k);return `<button class="li ${V.rv===k&&!V.lesson?"on":""}" onclick="rvGo('${k}')"><span class="no">${ic}</span><span>${nm}</span><i>${n?n+(k==="kt"?" bài":" tệp"):""}</i></button>`}).join("")}</div>`}
+function rvGo(k){if(!leaveTest())return;handOff(true);V.name="grade";V.lesson=null;V.rv=k;RW.pre=null;sideShow=false;gradeRender();keepView()}
+function rvRe(){const c=$("content");if(!c)return;const y=scrollY;c.innerHTML=rvView(V.g);rvAfter();scrollTo(0,y)}
+function rvView(g){const k=V.rv,T0=RVK.find(x=>x[0]===k)||RVK[0];
+ return `<div class="card"><div class="crumb">${gName(g)} › ÔN TẬP – KIỂM TRA</div><h2>${T0[1]} ${T0[2]} – ${gName(g)}</h2>${k==="kt"?rvTestHome(g):rvFilesHTML(g,k)}</div>`}
+function rvAfter(){document.querySelectorAll(".rvdoc[data-id]").forEach(rvLoadDoc);if(typeof RT!=="undefined"&&RT&&RT.on&&!RT.done){rtMark();rtTick()}}
+
+/* ---------- ĐỀ CƯƠNG / HƯỚNG DẪN: tệp PDF · Word · PowerPoint ---------- */
+const RVC={};
+function rvFilesHTML(g,k){const T0=RVK.find(x=>x[0]===k),key=rvKey(g,k),list=matsOf(key,"f"),t=isTeacher();
+ const tools=t?`<div class="tool"><b style="width:100%">🛠 Giáo viên: ${k==="dc"?"TẢI FILE ĐỀ CƯƠNG":"TẢI FILE HƯỚNG DẪN ÔN TẬP"} – ${gName(g)}</b><button class="btn sm" onclick="$('rvFile').click()">📎 Tải tệp lên (${T0[3].replace(/\./g,"").replace(/,/g,", ")})</button><button class="btn sm blue" onclick="rvLinkForm('${g}','${k}')">🔗 Thêm link Google Drive / Slides</button><span class="muted" style="font-size:13px;align-self:center">Chấp nhận: ${T0[4]}. Học sinh chỉ xem, không tải về được.</span><input type="file" id="rvFile" multiple accept="${T0[3]}" class="hidden" onchange="rvAddFiles('${g}','${k}',this.files);this.value=''"></div>`:"";
+ return tools+(list.length?list.map(m=>rvMat(g,k,m)).join(""):`<div class="empty">${t?"Chưa có tệp nào. Hãy tải tệp lên ở trên.":"Nội dung phần này đang được cập nhật. Con quay lại sau nhé!"}</div>`)}
+async function rvAddFiles(g,k,fl){const T0=RVK.find(x=>x[0]===k),allow=T0[3].split(",").map(s=>s.replace(".","")),files=[...(fl||[])];let n=0;
+ for(const f of files){const e=ext(f.name);if(!allow.includes(e)){toast(`“${f.name}”: chỉ nhận ${T0[4]}`,"err");continue}
+  if(f.size>12*MB&&!confirm(`Tệp “${f.name}” nặng ${fmtSize(f.size)}. Tệp lớn làm trang web nặng và chậm. Vẫn tải lên?`))continue;
+  try{const data=await readDataURL(f),m={id:newId(),lesson:rvKey(g,k),section:"f",kind:"file",name:f.name,mime:f.type||"",size:f.size,data,order:nextOrder()};await idbPut(m);materials.push(m);n++}catch(x){toast("Không lưu được “"+f.name+"”","err")}}
+ if(n){saveD();rvRe();toast(`✅ Đã thêm ${n} tệp`);const sd=document.querySelector("#side .body");if(sd)sd.innerHTML=`<div class="side-h">${GR.find(x=>x[0]===g)[2]} ${gName(g)} · Chương &amp; bài</div>${menuHTML(g)}`}}
+function rvLinkForm(g,k,id){const m=id&&materials.find(x=>x.id===id);modal(`<h3>🔗 ${m?"Sửa link":"Thêm link"}</h3><div class="fg"><label>Tên hiển thị</label><input type="text" id="rvln" style="width:100%" value="${esc(m?.name||"")}" placeholder="VD: Đề cương ôn tập học kì I"></div><div class="fg"><label>Địa chỉ link (Google Drive, Google Docs/Slides, YouTube…)</label><input type="text" id="rvlu" style="width:100%" value="${esc(m?.url||"")}" placeholder="https://drive.google.com/file/d/…"></div><p class="muted">Tệp trên Google cần được chia sẻ “Bất kỳ ai có đường liên kết đều xem được”.</p><div class="row"><button class="btn" onclick="rvLinkSave('${g}','${k}','${id||""}')">💾 Lưu</button><button class="btn sec" onclick="closeModal()">Hủy</button></div>`)}
+async function rvLinkSave(g,k,id){let u=$("rvlu").value.trim();if(!u)return toast("Hãy dán địa chỉ link","err");u=safeUrl(u);const nm=$("rvln").value.trim()||u;let m=id&&materials.find(x=>x.id===id);if(m)Object.assign(m,{name:nm,url:u});else{m={id:newId(),lesson:rvKey(g,k),section:"f",kind:"link",name:nm,url:u,order:nextOrder()};materials.push(m)}
+ try{await idbPut(m);saveD()}catch(e){toast("Không lưu được","err")}closeModal();rvRe();toast("✅ Đã lưu")}
+function rvLinkBody(m){const y=ytId(m.url),d=driveId(m.url),gd=String(m.url).match(/docs\.google\.com\/(document|presentation|spreadsheets)\/d\/([\w-]+)/);
+ if(y)return `<iframe class="ifr" src="https://www.youtube-nocookie.com/embed/${y}" allowfullscreen loading="lazy"></iframe>`;
+ if(d)return `<iframe class="ifr" src="https://drive.google.com/file/d/${d}/preview" allowfullscreen loading="lazy"></iframe>`;
+ if(gd)return `<iframe class="ifr" style="height:min(75vh,640px)" src="https://docs.google.com/${gd[1]}/d/${gd[2]}/${gd[1]==="presentation"?"embed?start=false&loop=false":"preview"}" allowfullscreen loading="lazy"></iframe>`;
+ return `<div class="row"><a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">🔗 Mở liên kết</a><button class="btn sec sm" onclick="embedLink(this,'${m.id}')">👁 Xem ngay trong trang</button></div><div class="emb"></div>`}
+function rvMat(g,k,m){const t=isTeacher(),kind=m.kind==="link"?"link":fkind(m);let body="",ic=m.kind==="link"?KICON.link:KICON[kind]||"📄";
+ if(m.kind==="link")body=rvLinkBody(m);
+ else if(kind==="pdf")body=`<iframe class="pdf" src="${blobUrl(m)}${t?"":"#toolbar=0&navpanes=0"}"></iframe>`;
+ else if(kind==="word"||kind==="ppt")body=`<div class="rvdoc ${kind==="ppt"?"ppt":""}" data-id="${m.id}" data-k="${kind==="ppt"?"pptx":"docx"}"><div class="muted">⏳ Đang mở tài liệu…</div></div>`;
+ else body=`<div class="muted">Định dạng này chưa hỗ trợ xem trên trang.</div>`;
+ if(t&&m.kind!=="link")body+=`<div class="row" style="margin-top:8px"><a class="btn sm sec" href="${blobUrl(m)}" download="${esc(m.name)}">⬇ Tải về (${fmtSize(m.size)})</a>${kind==="word"||kind==="ppt"?`<span class="muted" style="font-size:13px">Học sinh xem bản hiển thị trên web (bố cục có thể khác tệp gốc nhỏ). Cần giữ đúng bố cục → dùng PDF.</span>`:""}</div>`;
+ const adm=t?`<span style="margin-left:auto" class="row"><button class="btn sm sec" onclick="rvMove('${g}','${k}','${m.id}',-1)" title="Lên">▲</button><button class="btn sm sec" onclick="rvMove('${g}','${k}','${m.id}',1)" title="Xuống">▼</button>${m.kind==="link"?`<button class="btn sm sec" onclick="rvLinkForm('${g}','${k}','${m.id}')">✏ Sửa</button>`:`<button class="btn sm sec" onclick="rvRen('${m.id}')">✏ Đổi tên</button>`}<button class="btn sm red" onclick="rvDel('${m.id}')">🗑</button></span>`:"";
+ return `<div class="mat" ${t?"":'oncontextmenu="return false"'}><h4>${ic} ${esc(m.name)}${adm}</h4>${body}${!t&&(kind==="word"||kind==="ppt")?`<div class="muted" style="margin-top:6px;font-size:13px">🔒 Tài liệu chỉ để xem, không tải về.</div>`:""}</div>`}
+async function rvMove(g,k,id,dir){const list=matsOf(rvKey(g,k),"f"),i=list.findIndex(m=>m.id===id),j=i+dir;if(j<0||j>=list.length)return;const a=list[i].order,b=list[j].order;list[i].order=b===a?b+dir:b;list[j].order=a;await idbPut(list[i]);await idbPut(list[j]);saveD();rvRe()}
+function rvRen(id){const m=materials.find(x=>x.id===id),nn=prompt("Tên hiển thị mới:",m.name);if(nn&&nn.trim()){m.name=nn.trim();idbPut(m);saveD();rvRe()}}
+async function rvDel(id){const m=materials.find(x=>x.id===id);if(!m||!confirm(`Xóa “${m.name}”?`))return;materials=materials.filter(x=>x.id!==id);await idbDel(id);delete RVC[id];saveD();rvRe();const sd=document.querySelector("#side .body");if(sd)sd.innerHTML=`<div class="side-h">${GR.find(x=>x[0]===V.g)[2]} ${gName(V.g)} · Chương &amp; bài</div>${menuHTML(V.g)}`}
+function rvBuf(m){const b=atob(String(m.data||",").split(",")[1]||""),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
+async function rvLoadDoc(el){const id=el.dataset.id,m=materials.find(x=>x.id===id);if(!m)return;if(RVC[id]){el.innerHTML=RVC[id];return}
+ try{const buf=rvBuf(m),h=el.dataset.k==="pptx"?await rvPptxHTML(buf):await rvDocxHTML(buf);RVC[id]=h;if(el.isConnected)el.innerHTML=h}
+ catch(e){el.innerHTML=`<div class="fb bad">Không mở được tệp này trên trang web (${esc(e.message||e)}). ${isTeacher()?"Thầy/cô hãy lưu lại thành PDF rồi tải lên.":"Con hỏi thầy/cô nhé."}</div>`}}
+
+/* --- Word (.docx) → HTML để xem (chỉ đọc) --- */
+const rvK=(el,n)=>[...el.children].filter(c=>c.localName===n),rvF=(el,n)=>el&&[...el.children].find(c=>c.localName===n)||null;
+const rvA=(el,n)=>{if(!el)return null;for(const a of el.attributes)if(a.localName===n)return a.value;return null};
+const rvAll_=(el,n)=>[...el.getElementsByTagName("*")].filter(c=>c.localName===n);
+function rvMime(n){return{png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",bmp:"image/bmp",svg:"image/svg+xml"}[ext(n)]||""}
+function rvOmml(e){if(!e)return"";let o="";for(const c of e.children){const n=c.localName;
+ if(n==="r"){const t=rvF(c,"t");o+=esc(t?t.textContent:"")}
+ else if(n==="sSup")o+=rvOmml(rvF(c,"e"))+"<sup>"+rvOmml(rvF(c,"sup"))+"</sup>";
+ else if(n==="sSub")o+=rvOmml(rvF(c,"e"))+"<sub>"+rvOmml(rvF(c,"sub"))+"</sub>";
+ else if(n==="sSubSup")o+=rvOmml(rvF(c,"e"))+"<sub>"+rvOmml(rvF(c,"sub"))+"</sub><sup>"+rvOmml(rvF(c,"sup"))+"</sup>";
+ else if(n==="f")o+="("+rvOmml(rvF(c,"num"))+")/("+rvOmml(rvF(c,"den"))+")";
+ else if(n==="rad")o+="√("+rvOmml(rvF(c,"e"))+")";
+ else if(n==="d")o+="("+rvK(c,"e").map(rvOmml).join(", ")+")";
+ else o+=rvOmml(c)}return o}
+function rvNumFmt(f,n){if(f==="lowerLetter")return String.fromCharCode(96+((n-1)%26)+1);if(f==="upperLetter")return String.fromCharCode(64+((n-1)%26)+1);if(f==="lowerRoman"||f==="upperRoman"){const R=[[10,"x"],[9,"ix"],[5,"v"],[4,"iv"],[1,"i"]];let s="",v=n;R.forEach(([a,b])=>{while(v>=a){s+=b;v-=a}});return f==="upperRoman"?s.toUpperCase():s}if(f==="bullet")return"•";return String(n)}
+function rvDocP(p,C){const ppr=rvF(p,"pPr");let st="",al="",lvl=0,numId=null;
+ if(ppr){st=rvA(rvF(ppr,"pStyle"),"val")||"";al=rvA(rvF(ppr,"jc"),"val")||"";const np=rvF(ppr,"numPr");if(np){numId=rvA(rvF(np,"numId"),"val");lvl=+(rvA(rvF(np,"ilvl"),"val")||0)}else if(C.sty&&C.sty[st]){numId=C.sty[st].numId;lvl=C.sty[st].ilvl}}
+ let hd=/^Title$/i.test(st)?2:/^Heading\s*(\d)/i.test(st)?Math.min(5,+st.match(/(\d)/)[1]+2):0,h="";
+ const walk=n=>{for(const c of n.children){const t=c.localName;if(t==="r")h+=rvRun(c,C);else if(t==="oMath"||t==="oMathPara")h+=`<span class="mth">${rvOmml(c)}</span>`;else if(["hyperlink","smartTag","sdt","sdtContent","ins","fldSimple"].includes(t))walk(c)}};walk(p);
+ let pre="";if(numId&&numId!=="0"&&C.num){const nm=C.num.nums[numId],ab=nm&&C.num.abs[nm.abs],lv=ab&&ab[lvl]||{fmt:"bullet",text:"•"},cn=C.cnt[numId]=C.cnt[numId]||[];cn[lvl]=(cn[lvl]??((lv.start||1)-1))+1;for(let i=lvl+1;i<10;i++)cn[i]=undefined;
+  if(lv.fmt==="bullet")pre="•";else pre=String(lv.text||"%1.").replace(/%(\d)/g,(m,d)=>{const L=+d-1,f=(ab&&ab[L]&&ab[L].fmt)||"decimal";return rvNumFmt(f,cn[L]||1)})}
+ if(!h.trim()&&!/<img/.test(h))return`<div style="height:.7em"></div>`;
+ const style=(al==="center"?"text-align:center;":al==="right"||al==="end"?"text-align:right;":al==="both"?"text-align:justify;":"")+(pre?`padding-left:${22+lvl*22}px;text-indent:-18px;`:"");
+ const body=(pre?`<span class="rvn">${esc(pre)}</span> `:"")+h;return hd?`<h${hd}${style?` style="${style}"`:""}>${body}</h${hd}>`:`<p${style?` style="${style}"`:""}>${body}</p>`}
+function rvRun(r,C){const pr=rvF(r,"rPr"),on=n=>{const e=rvF(pr,n);if(!e)return false;const v=rvA(e,"val");return v!=="0"&&v!=="false"},va=rvA(rvF(pr,"vertAlign"),"val");let t="";
+ for(const c of r.children){const n=c.localName;if(n==="t"||n==="instrText"&&false)t+=esc(c.textContent);else if(n==="tab")t+="&emsp;";else if(n==="br"||n==="cr")t+="<br>";else if(n==="drawing"||n==="pict")t+=rvDraw(c,C)}
+ if(!t)return"";if(on("b"))t=`<b>${t}</b>`;if(on("i"))t=`<i>${t}</i>`;if(on("u")||(rvA(rvF(pr,"u"),"val")&&rvA(rvF(pr,"u"),"val")!=="none"))t=`<u>${t}</u>`;if(va==="superscript")t=`<sup>${t}</sup>`;if(va==="subscript")t=`<sub>${t}</sub>`;return t}
+function rvDraw(c,C){let o="";const bl=rvAll_(c,"blip").map(b=>rvA(b,"embed")),im=rvAll_(c,"imagedata").map(b=>rvA(b,"id")),ex=rvAll_(c,"extent")[0],px=ex?Math.round((+rvA(ex,"cx")||0)/9525):0;
+ [...bl,...im].filter(Boolean).forEach(id=>{const u=C.img(id);if(u)o+=`<img class="rvim" src="${u}" style="${px?`width:${px}px;`:""}max-width:100%" draggable="false" alt="">`});return o}
+function rvBlocks(box,C){let h="";for(const c of box.children){const n=c.localName;if(n==="p")h+=rvDocP(c,C);else if(n==="tbl")h+=rvDocT(c,C);else if(n==="sdt"){const s=rvF(c,"sdtContent");if(s)h+=rvBlocks(s,C)}}return h}
+function rvDocT(t,C){let h=`<table class="rvt">`;for(const tr of rvK(t,"tr")){h+="<tr>";for(const tc of rvK(tr,"tc")){const pr=rvF(tc,"tcPr"),gs=+(rvA(rvF(pr,"gridSpan"),"val")||1),vm=rvF(pr,"vMerge");if(vm&&!rvA(vm,"val")){continue}h+=`<td${gs>1?` colspan="${gs}"`:""}>${rvBlocks(tc,C)}</td>`}h+="</tr>"}return h+"</table>"}
+async function rvDocxHTML(buf){const td=new TextDecoder(),x=await unzipBin(buf,n=>n==="word/document.xml"||n==="word/_rels/document.xml.rels"||n==="word/numbering.xml"||n==="word/styles.xml"||n.startsWith("word/media/"));if(!x["word/document.xml"])throw new Error("không phải tệp Word");
+ const P=s=>new DOMParser().parseFromString(td.decode(s),"application/xml"),doc=P(x["word/document.xml"]),rels={};
+ if(x["word/_rels/document.xml.rels"])rvAll_(P(x["word/_rels/document.xml.rels"]).documentElement,"Relationship").forEach(r=>{rels[r.getAttribute("Id")]=r.getAttribute("Target")});
+ const urls={},img=id=>{const tg=rels[id];if(!tg)return"";const p=("word/"+tg).replace(/\/\.\//g,"/"),d=x[p];if(!d)return"";return urls[p]||(urls[p]=URL.createObjectURL(new Blob([d],{type:rvMime(p)||"image/png"})))};
+ let num=null;if(x["word/numbering.xml"]){const nd=P(x["word/numbering.xml"]).documentElement;num={abs:{},nums:{}};rvK(nd,"abstractNum").forEach(a=>{const id=rvA(a,"abstractNumId"),lv={};rvK(a,"lvl").forEach(l=>{lv[+rvA(l,"ilvl")]={fmt:rvA(rvF(l,"numFmt"),"val")||"decimal",text:rvA(rvF(l,"lvlText"),"val")||"%1.",start:+(rvA(rvF(l,"start"),"val")||1)}});num.abs[id]=lv});rvK(nd,"num").forEach(n=>{num.nums[rvA(n,"numId")]={abs:rvA(rvF(n,"abstractNumId"),"val")}})}
+ const sty={};if(x["word/styles.xml"])rvAll_(P(x["word/styles.xml"]).documentElement,"style").forEach(s=>{const np=rvAll_(s,"numPr")[0];if(np)sty[rvA(s,"styleId")]={numId:rvA(rvF(np,"numId"),"val"),ilvl:+(rvA(rvF(np,"ilvl"),"val")||0)}});
+ const body=rvAll_(doc.documentElement,"body")[0];return `<div class="rvpaper">${rvBlocks(body,{img,num,sty,cnt:{}})}</div>`}
+/* --- PowerPoint (.pptx) → HTML (từng slide: chữ, bảng, hình) --- */
+async function rvPptxHTML(buf){const td=new TextDecoder(),x=await unzipBin(buf,n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)||/^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/.test(n)||n.startsWith("ppt/media/")),P=s=>new DOMParser().parseFromString(td.decode(s),"application/xml");
+ const names=Object.keys(x).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>+a.match(/(\d+)\.xml/)[1]-+b.match(/(\d+)\.xml/)[1]);if(!names.length)throw new Error("không phải tệp PowerPoint");
+ const urls={};let out="";
+ names.forEach((nm,si)=>{const num=nm.match(/(\d+)\.xml/)[1],rels={},rf=x[`ppt/slides/_rels/slide${num}.xml.rels`];if(rf)rvAll_(P(rf).documentElement,"Relationship").forEach(r=>{rels[r.getAttribute("Id")]=r.getAttribute("Target")});
+  const img=id=>{const tg=rels[id];if(!tg)return"";const p=tg.startsWith("../")?"ppt/"+tg.slice(3):"ppt/slides/"+tg,d=x[p];if(!d)return"";return urls[p]||(urls[p]=URL.createObjectURL(new Blob([d],{type:rvMime(p)||"image/png"})))};
+  const tree=rvAll_(P(x[nm]).documentElement,"spTree")[0],items=[];
+  const pos=sh=>{const o=rvAll_(sh,"off")[0];return o?[+rvA(o,"y")||0,+rvA(o,"x")||0]:[1e12,0]};
+  const tx=sh=>{let h="";rvAll_(sh,"p").filter(p=>p.parentNode&&p.parentNode.localName==="txBody").forEach(p=>{const ppr=rvF(p,"pPr"),lv=+(rvA(ppr,"lvl")||0),bu=ppr&&(rvF(ppr,"buChar")||rvF(ppr,"buAutoNum"));let s="";[...p.children].forEach(c=>{if(c.localName==="r"){const rp=rvF(c,"rPr"),t=esc((rvF(c,"t")||{}).textContent||"");s+=rvA(rp,"b")==="1"?`<b>${t}</b>`:t}else if(c.localName==="br")s+="<br>"});
+    if(s.trim())h+=`<div style="padding-left:${lv*18}px">${bu?"• ":""}${s}</div>`});return h};
+  const walk=n=>{for(const sh of n.children){const t=sh.localName;if(t==="grpSp"){walk(sh);continue}
+   if(t==="sp"){const ph=rvAll_(sh,"ph")[0],isT=ph&&/title/i.test(rvA(ph,"type")||""),h=tx(sh);if(h)items.push({p:isT?[-1,0]:pos(sh),h:isT?`<div class="rvst">${h}</div>`:h})}
+   else if(t==="pic"){const b=rvAll_(sh,"blip")[0],u=b&&img(rvA(b,"embed"));if(u)items.push({p:pos(sh),h:`<img class="rvim" src="${u}" draggable="false" alt="">`})}
+   else if(t==="graphicFrame"){const tb=rvAll_(sh,"tbl")[0];if(tb)items.push({p:pos(sh),h:`<table class="rvt">${rvK(tb,"tr").map(tr=>"<tr>"+rvK(tr,"tc").map(tc=>`<td>${rvAll_(tc,"p").map(p=>esc(rvAll_(p,"t").map(t=>t.textContent).join(""))).join("<br>")}</td>`).join("")+"</tr>").join("")}</table>`})}}};
+  if(tree)walk(tree);items.sort((a,b)=>a.p[0]-b.p[0]||a.p[1]-b.p[1]);
+  out+=`<div class="rvslide"><div class="rvsn">Slide ${si+1}/${names.length}</div>${items.map(i=>i.h).join("")||'<div class="muted">(Slide không có chữ)</div>'}</div>`});return out}
+
+/* ---------- KIỂM TRA THỬ: danh sách bài ---------- */
+const rvScText=t=>{const s=t.score||{};return s.mode==="type"?`mỗi câu trắc nghiệm ${fmtPts(s.pMC)} đ · Đúng/Sai ${fmtPts(s.pTF)} đ · trả lời ngắn ${fmtPts(s.pSA)} đ${s.norm?`, quy về thang ${s.scale}`:""}`:`chia đều các câu, thang ${s.scale||10} điểm`};
+const rvCnt=t=>({mc:t.qs.filter(q=>q.type==="mc").length,tf:t.qs.filter(q=>q.type==="tf").length,sa:t.qs.filter(q=>q.type==="sa").length,es:t.qs.filter(q=>q.type==="es").length});
+const rvCntTxt=t=>{const c=rvCnt(t);return [c.mc?c.mc+" trắc nghiệm":"",c.tf?c.tf+" đúng/sai":"",c.sa?c.sa+" trả lời ngắn":"",c.es?c.es+" tự luận":""].filter(Boolean).join(" · ")||"chưa có câu"};
+function rvTestHome(g){if(RW.ed)return rvEdHTML();if(RT&&RT.g===g)return rvRunHTML();if(RW.pre)return rvPreHTML(RW.pre);
+ const ts=rvTests(g).filter(t=>isTeacher()||!t.hidden),tc=isTeacher();
+ return (tc?`<div class="tool"><b style="width:100%">🛠 Giáo viên: tạo và quản lý bài kiểm tra thử – ${gName(g)}</b><button class="btn" onclick="rvNew('${g}')">➕ TẠO BÀI KIỂM TRA THỬ</button><span class="muted" style="align-self:center;font-size:13px">Đặt tiêu đề → tải nội dung đề → chọn thời gian, cách tính điểm, hiển thị điểm và giải thích.</span></div>`:"")+
+ (ts.length?ts.map(t=>`<div class="card" style="padding:12px;margin:8px 0;${t.hidden?"opacity:.7;border-style:dashed":""}"><div class="row"><h3 style="margin:0">${esc(t.title)}</h3>${t.hidden?'<span class="pill">🙈 Đang ẩn với học sinh</span>':""}</div>${t.desc?`<div class="muted" style="margin:4px 0">${esc(t.desc)}</div>`:""}<div class="muted" style="margin:4px 0">${rvCntTxt(t)} · ${t.time?t.time+" phút":"không giới hạn thời gian"}</div><div class="row"><button class="btn" onclick="rvPre('${t.id}')">▶ ${tc?"Làm thử":"Làm bài"}</button>${tc?`<button class="btn sec sm" onclick="rvEdit('${t.id}')">✏ Sửa</button><button class="btn sec sm" onclick="rvDup('${t.id}')">⧉ Nhân bản</button><button class="btn sec sm" onclick="rvHide('${t.id}')">${t.hidden?"👁 Hiện với học sinh":"🙈 Ẩn với học sinh"}</button><button class="btn sec sm" onclick="rvMoveT('${t.id}',-1)">▲</button><button class="btn sec sm" onclick="rvMoveT('${t.id}',1)">▼</button><button class="btn red sm" onclick="rvDelT('${t.id}')">🗑 Xóa</button>`:""}</div></div>`).join(""):`<div class="empty">${tc?"Chưa có bài kiểm tra thử nào. Bấm “TẠO BÀI KIỂM TRA THỬ”.":"Chưa có bài kiểm tra thử. Con quay lại sau nhé!"}</div>`)}
+function rvPre(id){RW.pre=id;rvRe();scrollTo(0,0)}
+function rvPreHTML(id){const t=rvAll().find(x=>x.id===id);if(!t)return"";const s=t.score||{},sh=t.show||{};
+ return `<div class="fb info"><b>${esc(t.title)}</b>${t.desc?`<div>${esc(t.desc)}</div>`:""}<ul style="margin:6px 0 0 18px"><li>Đề gồm: <b>${rvCntTxt(t)}</b>.</li><li>Thời gian: <b>${t.time?t.time+" phút (hết giờ bài tự nộp)":"không giới hạn"}</b>.</li><li>Cách tính điểm: ${rvScText(t)}.</li><li>${sh.score===false?"Điểm sẽ không hiện ngay sau khi nộp.":"Điểm hiện ngay sau khi nộp bài."} ${sh.explain==="none"?"":"Sau khi nộp, con xem được giải thích ở những câu "+(sh.explain==="all"?"trong đề":"làm sai")+"."}</li></ul></div><div class="row"><button class="btn" style="font-size:18px;padding:12px 26px" onclick="rvStart('${t.id}')">▶ Bắt đầu làm bài</button><button class="btn sec" onclick="RW.pre=null;rvRe()">⬅ Quay lại</button></div>`}
+function rvNew(g){RW.ed={g,isNew:true,t:{id:newId(),g,title:"",desc:"",time:45,shuffleQ:false,shuffleO:true,retry:true,hidden:false,score:{mode:"equal",scale:10,pMC:.25,pTF:1,pSA:.5,norm:true},show:{score:true,counts:true,answers:true,explain:"wrong"},qs:[]}};RW.dirty=false;rvRe();scrollTo(0,0)}
+function rvEdit(id){const t=rvAll().find(x=>x.id===id);if(!t)return;const c=JSON.parse(JSON.stringify(t));c.score=Object.assign({mode:"equal",scale:10,pMC:.25,pTF:1,pSA:.5,norm:true},c.score);c.show=Object.assign({score:true,counts:true,answers:true,explain:"wrong"},c.show);
+ c.qs.forEach(q=>{q.imgs=(q.imgs||[]).map(im=>{const m=materials.find(x=>x.id===im.mid);return m?{mid:im.mid,w:im.w,h:im.h,data:m.data}:null}).filter(Boolean)});RW.ed={g:t.g,isNew:false,t:c,orig:t};RW.dirty=false;rvRe();scrollTo(0,0)}
+function rvDup(id){const t=rvAll().find(x=>x.id===id);if(!t)return;const c=JSON.parse(JSON.stringify(t));c.id=newId();c.title+=" (bản sao)";c.hidden=true;
+ c.qs.forEach(q=>{q.id=newId();q.imgs=(q.imgs||[]).map(im=>{const m=materials.find(x=>x.id===im.mid);if(!m)return null;const n={...m,id:newId(),order:nextOrder()};materials.push(n);idbPut(n);return{mid:n.id,w:im.w,h:im.h}}).filter(Boolean)});
+ const all=rvAll(),i=all.findIndex(x=>x.id===id);all.splice(i+1,0,c);saveD();rvRe();toast("✅ Đã nhân bản (đang ẩn với học sinh)")}
+function rvHide(id){const t=rvAll().find(x=>x.id===id);t.hidden=!t.hidden;saveD();rvRe()}
+function rvMoveT(id,d){const all=rvAll(),t=all.find(x=>x.id===id),same=all.filter(x=>x.g===t.g),i=same.indexOf(t),o=same[i+d];if(!o)return;const a=all.indexOf(t),b=all.indexOf(o);all[a]=o;all[b]=t;saveD();rvRe()}
+async function rvDelT(id){const all=rvAll(),t=all.find(x=>x.id===id);if(!t||!confirm(`Xóa bài “${t.title}”?`))return;const ids=new Set(t.qs.flatMap(q=>(q.imgs||[]).map(i=>i.mid)));for(const m of materials.filter(m=>ids.has(m.id)))await idbDel(m.id);materials=materials.filter(m=>!ids.has(m.id));D.cfg.rv.tests=all.filter(x=>x.id!==id);saveD();rvRe()}
+
+/* ---------- KIỂM TRA THỬ: trình soạn của giáo viên ---------- */
+const rwSet=(k,v)=>{RW.ed.t[k]=v;RW.dirty=true},rvSetS=(k,v,re)=>{RW.ed.t.score[k]=v;RW.dirty=true;if(re)rvRe()},rvSetH=(k,v)=>{RW.ed.t.show[k]=v;RW.dirty=true};
+function rvEdBack(){if(RW.dirty&&!confirm("Bài đang soạn chưa lưu. Rời đi sẽ mất thay đổi. Vẫn rời đi?"))return;RW.ed=null;RW.dirty=false;rvRe()}
+function rvImgSrc(im){const m=materials.find(x=>x.id===im.mid);return m?m.data:""}
+const rvImgs=q=>(q.imgs||[]).map(im=>`<img class="rvim" src="${im.data||rvImgSrc(im)}" draggable="false" alt="hình">`).join("");
+function rvEdHTML(){const E=RW.ed,t=E.t,sc=t.score,sh=t.show,qs=t.qs,miss=qs.filter(rvMiss).length,noex=qs.filter(q=>!q.explanation).length,c=rvCnt(t);
+ const num=(id,v,mn,mx,st,fn)=>`<input type="number" value="${v}" min="${mn}" max="${mx}" step="${st}" style="width:80px" onchange="${fn}">`;
+ const rd=(name,val,cur,fn,label)=>`<label style="margin-right:12px"><input type="radio" name="${name}" ${String(cur)===String(val)?"checked":""} onchange="${fn}"> ${label}</label>`;
+ return `<div class="row" style="margin-bottom:8px"><button class="btn sec sm" onclick="rvEdBack()">⬅ Về danh sách</button><b>${E.isNew?"Tạo bài kiểm tra thử mới":"Sửa bài kiểm tra thử"}</b><span class="muted">${RW.dirty?"● chưa lưu":""}</span><button class="btn" style="margin-left:auto" onclick="rvEdSave()">💾 Lưu bài kiểm tra</button></div>
+ <div class="fg"><label><b>Tiêu đề bài thi</b></label><input type="text" style="width:100%" maxlength="120" value="${esc(t.title)}" placeholder="VD: Kiểm tra thử giữa học kì I – Sinh học 12" onchange="rwSet('title',this.value.trim())"></div>
+ <div class="fg"><label>Mô tả / lưu ý cho học sinh (không bắt buộc)</label><textarea rows="2" style="width:100%" onchange="rwSet('desc',this.value.trim())">${esc(t.desc)}</textarea></div>
+ <div class="card" style="padding:12px;margin:10px 0"><h3 style="margin:0 0 6px">1️⃣ Nội dung đề</h3><div class="row"><button class="btn" onclick="rvImpOpen()">⬆ Tải nội dung đề (Word · PDF · ảnh · dán văn bản)</button><button class="btn sec sm" onclick="rvAddQ('mc')">＋ Trắc nghiệm</button><button class="btn sec sm" onclick="rvAddQ('tf')">＋ Đúng/Sai</button><button class="btn sec sm" onclick="rvAddQ('sa')">＋ Trả lời ngắn</button><button class="btn sec sm" onclick="rvAddQ('es')">＋ Tự luận</button></div><div class="muted" style="margin-top:6px">Hiện có: <b>${rvCntTxt(t)}</b>${miss?` · <span style="color:#b45309">⚠ ${miss} câu chưa có đáp án</span>`:""}${qs.length&&noex?` · ${noex} câu chưa có giải thích`:""}</div>${aiUrl()&&qs.length&&(miss||noex)?`<div class="row" style="margin-top:6px"><button class="btn sm" style="background:#7c3aed" onclick="rvSolve()">✨ AI soạn đáp án &amp; giải thích còn thiếu</button><span class="muted" style="font-size:13px">AI chỉ điền chỗ trống, giữ nguyên đáp án thầy/cô đã chọn. Thầy/cô nên duyệt lại.</span></div>`:""}<div id="rv_msg" class="muted" style="margin-top:4px"></div></div>
+ <div class="card" style="padding:12px;margin:10px 0"><h3 style="margin:0 0 6px">2️⃣ Bố cục chế độ thi</h3>
+  <div class="fg"><label><b>Thời gian làm bài</b></label><div class="row">${num("tm",t.time,0,300,1,"rwSet('time',Math.max(0,+this.value||0));rvRe()")} phút <span class="muted">(0 = không giới hạn)</span> ${[15,30,45,60,90].map(m=>`<button class="btn sec sm" onclick="rwSet('time',${m});rvRe()">${m}'</button>`).join("")}</div></div>
+  <div class="fg"><label><b>Thứ tự</b></label><label style="margin-right:12px"><input type="checkbox" ${t.shuffleQ?"checked":""} onchange="rwSet('shuffleQ',this.checked)"> Xáo trộn thứ tự câu hỏi (trong từng phần)</label><label><input type="checkbox" ${t.shuffleO?"checked":""} onchange="rwSet('shuffleO',this.checked)"> Xáo trộn phương án A–D</label></div>
+  <div class="fg"><label><b>Cách tính điểm</b></label><div>${rd("rvsm","equal",sc.mode,"rvSetS('mode','equal',1)","Chia đều theo số câu")}${rd("rvsm","type",sc.mode,"rvSetS('mode','type',1)","Theo điểm từng dạng câu")}</div>
+   <div class="row" style="margin-top:6px">Thang điểm: ${num("sc",sc.scale,1,1000,1,"rvSetS('scale',Math.max(1,+this.value||10),1)")}${sc.mode==="type"?` · Mỗi câu trắc nghiệm ${num("p1",sc.pMC,0,100,0.05,"rvSetS('pMC',+this.value||0,1)")} đ · Mỗi câu Đúng/Sai ${num("p2",sc.pTF,0,100,0.05,"rvSetS('pTF',+this.value||0,1)")} đ · Mỗi câu trả lời ngắn ${num("p3",sc.pSA,0,100,0.05,"rvSetS('pSA',+this.value||0,1)")} đ <label><input type="checkbox" ${sc.norm?"checked":""} onchange="rvSetS('norm',this.checked,1)"> quy về thang ${sc.scale}</label>`:""}</div>
+   <div class="muted" style="margin-top:4px;font-size:13px">${sc.mode==="type"?`Tổng điểm theo cấu trúc: <b>${fmtPts(c.mc*sc.pMC+c.tf*sc.pTF+c.sa*sc.pSA)}</b> điểm${sc.norm?` (sẽ quy về ${sc.scale})`:""}. `:""}Câu Đúng/Sai chấm theo bậc thang: đúng 1 ý = 10%, 2 ý = 25%, 3 ý = 50%, 4 ý = 100% điểm câu. Câu tự luận không tính vào điểm tự động.</div></div>
+  <div class="fg"><label><b>Hiển thị cho thí sinh sau khi nộp</b></label><div><label style="margin-right:12px"><input type="checkbox" ${sh.score!==false?"checked":""} onchange="rvSetH('score',this.checked)"> Hiện điểm</label><label style="margin-right:12px"><input type="checkbox" ${sh.counts!==false?"checked":""} onchange="rvSetH('counts',this.checked)"> Hiện số câu đúng</label><label><input type="checkbox" ${sh.answers!==false?"checked":""} onchange="rvSetH('answers',this.checked)"> Cho xem đáp án đúng khi xem lại bài</label></div>
+   <div style="margin-top:6px">Giải thích ở cuối mỗi câu: <select onchange="rvSetH('explain',this.value)"><option value="wrong" ${sh.explain==="wrong"?"selected":""}>Chỉ hiện ở câu làm sai</option><option value="all" ${sh.explain==="all"?"selected":""}>Hiện ở mọi câu</option><option value="none" ${sh.explain==="none"?"selected":""}>Không hiện</option></select></div></div>
+  <div class="fg"><label><input type="checkbox" ${t.retry!==false?"checked":""} onchange="rwSet('retry',this.checked)"> Cho phép làm lại</label> &nbsp; <label><input type="checkbox" ${t.hidden?"checked":""} onchange="rwSet('hidden',this.checked)"> Ẩn với học sinh (bài nháp)</label></div></div>
+ <div class="card" style="padding:12px;margin:10px 0"><h3 style="margin:0 0 6px">3️⃣ Danh sách câu hỏi (${qs.length})</h3>${qs.map((q,i)=>rvQHTML(q,i)).join("")||'<div class="empty">Chưa có câu hỏi. Hãy tải nội dung đề hoặc thêm câu thủ công.</div>'}</div>
+ <div class="row"><button class="btn" onclick="rvEdSave()">💾 Lưu bài kiểm tra</button><button class="btn sec" onclick="rvEdBack()">Hủy</button></div>`}
+const rvEdRender=()=>{closeModal();rvRe()};
+const rvTy={mc:"Trắc nghiệm",tf:"Đúng/Sai",sa:"Trả lời ngắn",es:"Tự luận"};
+function rvMiss(q){return q.type==="mc"?!(q.answer>=0)||!(q.options||[]).some(o=>String(o).trim()):q.type==="tf"?!(q.items||[]).length||q.items.some(i=>i.answer==null):q.type==="sa"?!String(q.answer_text||"").trim():false}
+function rvQHTML(q,i){const L4="ABCDEF";let b="";
+ if(q.type==="mc")b=(q.options||[]).map((o,j)=>`<div class="row" style="margin:3px 0"><input type="radio" name="rvc${i}" ${q.answer===j?"checked":""} onchange="rvQSet(${i},'answer',${j},1)" title="Đáp án đúng"><b>${L4[j]}.</b><input type="text" style="flex:1;min-width:180px" value="${esc(o)}" onchange="rvQOpt(${i},${j},this.value)">${q.options.length>2?`<button class="btn sec sm" onclick="rvQDelOpt(${i},${j})" title="Bỏ phương án">✕</button>`:""}</div>`).join("")+(q.options.length<6?`<button class="btn sec sm" onclick="rvQAddOpt(${i})">＋ Phương án</button>`:"")+`<div class="muted" style="font-size:12px">Chọn nút tròn ở phương án đúng.</div>`;
+ else if(q.type==="tf")b=(q.items||[]).map((it,j)=>`<div class="row" style="margin:3px 0"><b>${"abcdef"[j]})</b><input type="text" style="flex:1;min-width:180px" value="${esc(it.text)}" onchange="rvQItem(${i},${j},'text',this.value)"><select onchange="rvQItem(${i},${j},'answer',this.value===''?null:this.value==='1',1)"><option value="">❓</option><option value="1" ${it.answer===true?"selected":""}>Đúng</option><option value="0" ${it.answer===false?"selected":""}>Sai</option></select>${q.items.length>2?`<button class="btn sec sm" onclick="rvQDelItem(${i},${j})">✕</button>`:""}</div>`).join("")+(q.items.length<6?`<button class="btn sec sm" onclick="rvQAddItem(${i})">＋ Ý</button>`:"");
+ else if(q.type==="sa")b=`<div class="fg"><label>Đáp án đúng <span class="muted">(nhiều đáp án chấp nhận được thì ngăn cách bằng dấu “;”)</span></label><input type="text" style="width:100%" value="${esc(q.answer_text||"")}" onchange="rvQSet(${i},'answer_text',this.value.trim(),1)"></div>`;
+ else b=`<div class="fg"><label>Đáp án mẫu / hướng dẫn chấm <span class="muted">(hiện cho học sinh khi xem lại)</span></label><textarea rows="2" style="width:100%" onchange="rvQSet(${i},'answer_text',this.value)">${esc(q.answer_text||"")}</textarea></div>`;
+ return `<div class="card rvq" style="padding:10px;margin:8px 0;${rvMiss(q)?"border-color:#f59e0b;background:#fffbeb":""}"><div class="row"><b>Câu ${i+1}</b><select onchange="rvQType(${i},this.value)">${Object.entries(rvTy).map(([k,v])=>`<option value="${k}" ${q.type===k?"selected":""}>${v}</option>`).join("")}</select>${rvMiss(q)?'<span style="color:#b45309">❓ thiếu đáp án</span>':""}<span style="margin-left:auto" class="row"><button class="btn sec sm" onclick="rvQMove(${i},-1)">▲</button><button class="btn sec sm" onclick="rvQMove(${i},1)">▼</button><button class="btn red sm" onclick="rvQRm(${i})">🗑</button></span></div>
+  <textarea rows="2" style="width:100%;margin:4px 0" onchange="rvQSet(${i},'question',this.value)">${esc(q.question||"")}</textarea>${(q.imgs||[]).length?'<div class="rvimgs">':""}${kieHTML("rv",i)}${(q.imgs||[]).length?"</div>":""}${b}
+  <div class="fg" style="margin-top:6px"><label>💡 Giải thích <span class="muted">(hiện ở cuối câu khi học sinh làm sai)</span></label><textarea rows="2" style="width:100%" onchange="rvQSet(${i},'explanation',this.value)">${esc(q.explanation||"")}</textarea></div></div>`}
+function rvQSet(i,k,v,re){RW.ed.t.qs[i][k]=v;RW.dirty=true;if(re)rvRe()}
+function rvQOpt(i,j,v){RW.ed.t.qs[i].options[j]=v;RW.dirty=true}
+function rvQItem(i,j,k,v,re){RW.ed.t.qs[i].items[j][k]=v;RW.dirty=true;if(re)rvRe()}
+function rvQAddOpt(i){RW.ed.t.qs[i].options.push("");RW.dirty=true;rvRe()}
+function rvQDelOpt(i,j){const q=RW.ed.t.qs[i];q.options.splice(j,1);if(q.answer===j)q.answer=-1;else if(q.answer>j)q.answer--;RW.dirty=true;rvRe()}
+function rvQAddItem(i){RW.ed.t.qs[i].items.push({text:"",answer:null});RW.dirty=true;rvRe()}
+function rvQDelItem(i,j){RW.ed.t.qs[i].items.splice(j,1);RW.dirty=true;rvRe()}
+function rvQType(i,ty){const q=RW.ed.t.qs[i];q.type=ty;if(ty==="mc"&&!(q.options||[]).length){q.options=["","","",""];q.answer=-1}if(ty==="tf"&&!(q.items||[]).length)q.items=[0,1,2,3].map(()=>({text:"",answer:null}));if((ty==="sa"||ty==="es")&&q.answer_text==null)q.answer_text="";RW.dirty=true;rvRe()}
+function rvQMove(i,d){const a=RW.ed.t.qs,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];RW.dirty=true;rvRe()}
+function rvQRm(i){if(!confirm("Xóa câu này?"))return;RW.ed.t.qs.splice(i,1);RW.dirty=true;rvRe()}
+function rvBlank(ty){const q={id:newId(),type:ty,question:"",level:2,explanation:"",imgs:[]};if(ty==="mc"){q.options=["","","",""];q.answer=-1}else if(ty==="tf")q.items=[0,1,2,3].map(()=>({text:"",answer:null}));else q.answer_text="";return q}
+function rvAddQ(ty){RW.ed.t.qs.push(rvBlank(ty));RW.dirty=true;rvRe();setTimeout(()=>{const e=document.querySelectorAll(".rvq");if(e.length)e[e.length-1].scrollIntoView({block:"center"})},50)}
+/* nhập nội dung từ tệp */
+function rvImpOpen(){modal(`<h3>⬆ Tải nội dung đề kiểm tra thử</h3><p class="muted" style="margin-top:0">Hỗ trợ Word (.docx, kể cả ảnh trong đề), PDF có chữ (tự cắt hình), ảnh chụp/ảnh màn hình đề (AI đọc chữ) hoặc dán văn bản. Tự bỏ link, quảng cáo, mã QR, watermark. Thầy/cô xem lại và sửa trước khi lưu.</p><div class="row"><input type="file" id="ri_f" accept=".docx,.pdf,.txt,image/*" multiple></div><textarea id="ri_t" rows="5" style="width:100%;margin:6px 0" placeholder="hoặc dán nội dung đề vào đây…"></textarea><div class="row"><label><input type="radio" name="ri_m" value="add" checked> Thêm vào cuối đề</label><label><input type="radio" name="ri_m" value="rep"> Thay toàn bộ đề hiện có</label></div><div class="row" style="margin-top:8px"><button class="btn" onclick="rvImpRun()">🔍 Đọc câu hỏi</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="ri_msg" class="muted" style="margin-top:6px"></div>`,true)}
+async function rvImpRun(){const msg=t=>{const e=$("ri_msg");if(e)e.innerHTML=t};
+ try{msg("⏳ Đang đọc tài liệu…");const qs=await bkExtract([...($("ri_f").files||[])],$("ri_t").value,msg);
+  if(!qs.length)return msg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
+  const rep=document.querySelector('input[name="ri_m"]:checked').value==="rep",add=qs.map(q=>{const o={id:newId(),type:q.type==="tf"?"tf":q.type==="es"?"es":"mc",question:q.question,level:q.level||2,explanation:q.explanation||"",imgs:(q.imgs||[]).map(m=>({data:m.data,w:m.w,h:m.h,edited:true,src:m.src})),pgs:q.pgs};
+   if(o.type==="mc"){o.options=q.options;o.answer=q.answer==null?-1:q.answer}else if(o.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";return o});
+  const E=RW.ed;if(rep)E.t.qs=add;else E.t.qs.push(...add);RW.dirty=true;closeModal();rvRe();const n=add.filter(rvMiss).length;toast(`✅ Đã thêm ${add.length} câu${n?` (${n} câu chưa có đáp án)`:""}`);setTimeout(()=>{const e=document.querySelectorAll(".rvq")[rep?0:E.t.qs.length-add.length];e&&e.scrollIntoView({block:"start"})},80)}
+ catch(e){msg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
+/* AI soạn đáp án / giải thích còn thiếu */
+const rvNeed=q=>rvMiss(q)||!q.explanation;
+async function rvSolve(){const E=RW.ed,todo=E.t.qs.map((q,i)=>({q,i})).filter(x=>rvNeed(x.q)),msg=t=>{const e=$("rv_msg");if(e)e.innerHTML=t};if(!todo.length)return;let conf=0,fill=0;
+ try{for(let s=0;s<todo.length;s+=6){const ch=todo.slice(s,s+6);msg(`⏳ AI đang soạn… ${Math.min(todo.length,s+6)}/${todo.length}`);
+   const r=impNorm(await impAI({solve:ch.map(x=>{const q=x.q,o={type:q.type==="sa"?"es":q.type,question:q.question};if(q.type==="mc"){o.options=q.options;if(q.answer>=0)o.known=q.options[q.answer]}else if(q.type==="tf"){o.items=q.items.map(i=>({text:i.text}));if(q.items.every(i=>i.answer!=null))o.known=q.items.map(i=>i.answer?"Đúng":"Sai").join(", ")}else if(q.answer_text)o.known=q.answer_text;return o})}));
+   ch.forEach((x,k)=>{const a=r[k],q=x.q;if(!a)return;let bad=false;
+    if(q.type==="mc"&&a.type==="mc"&&a.answer>=0){if(q.answer<0){q.answer=a.answer;fill++}else if(q.answer!==a.answer)bad=true}
+    if(q.type==="tf"&&a.type==="tf"&&a.items.length===q.items.length)q.items.forEach((it,j)=>{if(it.answer==null){it.answer=a.items[j].answer;fill++}else if(it.answer!==a.items[j].answer)bad=true});
+    if((q.type==="es"||q.type==="sa")&&!String(q.answer_text||"").trim()&&a.answer_text){q.answer_text=a.answer_text;fill++}
+    if(bad){conf++;return}if(!q.explanation&&a.explanation)q.explanation=a.explanation})}
+  RW.dirty=true;rvRe();const m2=$("rv_msg");if(m2)m2.innerHTML=`✅ AI đã điền xong.${conf?` <span style="color:#b45309">⚠ ${conf} câu AI không đồng ý với đáp án thầy/cô đã chọn nên không viết giải thích – hãy kiểm tra lại các câu đó.</span>`:""}`}
+ catch(e){msg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
+/* lưu bài */
+function rvDataMime(d){const m=String(d).match(/^data:([^;,]+)/);return m?m[1]:"image/png"}
+async function rvEdSave(){const E=RW.ed,t=E.t;if(!t.title.trim())return toast("Hãy nhập tiêu đề bài thi","err");if(!t.qs.length)return toast("Bài thi chưa có câu hỏi nào","err");
+ const bad=t.qs.filter(rvMiss).length;if(bad&&!confirm(`Còn ${bad} câu chưa có đáp án. Học sinh làm câu đó sẽ không được chấm đúng. Vẫn lưu?`))return;
+ const oldIds=new Set(((E.orig&&E.orig.qs)||[]).flatMap(q=>(q.imgs||[]).map(i=>i.mid))),keep=new Set(),out=[];
+ try{for(const q of t.qs){const imgs=[];for(const im of q.imgs||[]){if(im.mid&&!im.edited){imgs.push({mid:im.mid,w:im.w,h:im.h});keep.add(im.mid);continue}const mime=rvDataMime(im.data),m={id:newId(),lesson:rvKey(E.g,"img"),section:"i",kind:"file",name:"hinh-cau-hoi."+(/jpeg/.test(mime)?"jpg":"png"),mime,size:Math.round(im.data.length*.75),data:im.data,order:nextOrder()};await idbPut(m);materials.push(m);imgs.push({mid:m.id,w:im.w,h:im.h});keep.add(m.id)}
+   const o={id:q.id||newId(),type:q.type,question:String(q.question||"").trim(),level:q.level||2,explanation:String(q.explanation||"").trim()};if(q.type==="mc"){o.options=q.options.map(x=>String(x).trim());o.answer=q.answer}else if(q.type==="tf")o.items=q.items.map(i=>({text:String(i.text).trim(),answer:i.answer}));else o.answer_text=String(q.answer_text||"").trim();if(imgs.length)o.imgs=imgs;out.push(o)}
+  const dead=[...oldIds].filter(id=>!keep.has(id));for(const id of dead)await idbDel(id);materials=materials.filter(m=>!dead.includes(m.id));
+  const rec={id:t.id,g:t.g,title:t.title.trim(),desc:t.desc||"",time:t.time||0,shuffleQ:!!t.shuffleQ,shuffleO:t.shuffleO!==false,retry:t.retry!==false,hidden:!!t.hidden,score:t.score,show:t.show,qs:out},all=rvAll(),i=all.findIndex(x=>x.id===t.id);if(i>=0)all[i]=rec;else all.push(rec);
+  saveD();RW.ed=null;RW.dirty=false;rvRe();scrollTo(0,0);toast("✅ Đã lưu. Nhớ bấm Xuất bản để học sinh thấy bài này.")}
+ catch(e){toast("Không lưu được – bộ nhớ trình duyệt có thể đã đầy.","err")}}
+
+/* ---------- KIỂM TRA THỬ: học sinh làm bài ---------- */
+const RTO=["mc","tf","sa","es"];
+function rvStart(id){const t=rvAll().find(x=>x.id===id);if(!t)return;rtStop();RW.pre=null;let qs=[];
+ RTO.forEach(ty=>{let a=t.qs.filter(q=>q.type===ty);if(t.shuffleQ)a=shuffle(a);qs.push(...a)});
+ qs=qs.map(q=>{q=JSON.parse(JSON.stringify(q));if(q.type==="mc"&&t.shuffleO!==false){const idx=shuffle(q.options.map((_,i)=>i));q.options=idx.map(i=>q.options[i]);q.answer=q.answer>=0?idx.indexOf(q.answer):-1}return q});
+ RT={on:true,done:false,g:t.g,t,qs,am:[],at:[],as:[],ae:[],t0:Date.now(),end:t.time?Date.now()+t.time*60000:0};rtTimer=setInterval(rtTick,1000);rvRe();toFirstQ("rq0")}
+function rtStop(){clearInterval(rtTimer);rtTimer=null;if(RT)RT.on=false}
+function rvSecLbl(ty){return{mc:"Phần I. Trắc nghiệm",tf:"Phần II. Đúng/Sai",sa:"Phần III. Trả lời ngắn",es:"Phần IV. Tự luận"}[ty]}
+function rvRunHTML(){const R=RT;if(R.done)return rvResHTML();const n=R.qs.length;let strip="",body="",last="";const roman={mc:"I",tf:"II",sa:"III",es:"IV"};
+ R.qs.forEach((q,k)=>{if(q.type!==last){last=q.type;strip+=`<span class="qsl">${roman[q.type]}</span>`;body+=`<h3 style="margin-top:14px">${rvSecLbl(q.type)}</h3>`}
+  strip+=`<span class="qd" id="rqd${k}" onclick="jump('rq${k}')">${k+1}</span>`;let b="";
+  if(q.type==="mc")b=q.options.map((o,i)=>`<button class="opt ${R.am[k]===i?"sel":""}" onclick="rtPick(${k},${i})"><b>${L[i]}</b><span>${esc(o)}</span></button>`).join("");
+  else if(q.type==="tf")b=`<table class="tf"><tr><th>Mệnh đề</th><th class="c">Đúng</th><th class="c">Sai</th></tr>${q.items.map((it,i)=>`<tr><td>${AB[i]}) ${esc(it.text)}</td><td class="c"><input type="radio" name="rt${k}_${i}" ${R.at[k]?.[i]===true?"checked":""} onchange="rtTf(${k},${i},true)"></td><td class="c"><input type="radio" name="rt${k}_${i}" ${R.at[k]?.[i]===false?"checked":""} onchange="rtTf(${k},${i},false)"></td></tr>`).join("")}</table>`;
+  else if(q.type==="sa")b=`<input type="text" style="width:100%;max-width:420px" placeholder="Nhập đáp án…" value="${esc(R.as[k]||"")}" oninput="rtSa(${k},this.value)" autocomplete="off">`;
+  else b=`<textarea rows="4" style="width:100%" placeholder="Viết bài làm của con…" oninput="rtEs(${k},this.value)">${esc(R.ae[k]||"")}</textarea><div class="muted" style="font-size:12px">Câu tự luận không chấm điểm tự động – sau khi nộp con đối chiếu với đáp án mẫu.</div>`;
+  body+=`<div class="qbox" id="rq${k}" style="margin-bottom:10px"><div class="qn">Câu ${k+1}</div><div class="qt">${esc(q.question)}</div>${rvImgs(q)}${b}</div>`});
+ return `<div ${isTeacher()?"":'oncontextmenu="return false"'}><h3 style="margin:0 0 6px">${esc(R.t.title)}</h3><div id="clock"><div class="ck1">⏱ <span id="rtclk">--:--</span><span>· Đã làm <b id="rtdn">0</b>/${n}</span><button class="btn sm warn" style="margin-left:auto" onclick="rtSubmit()">📩 Nộp bài</button></div><div class="qstrip">${strip}</div></div>${body}<button class="btn" style="font-size:18px;padding:12px 26px" onclick="rtSubmit()">📩 Nộp bài</button></div>`}
+function rtPick(k,i){RT.am[k]=i;document.querySelectorAll(`#rq${k} .opt`).forEach((b,j)=>b.classList.toggle("sel",j===i));rtMark()}
+function rtTf(k,i,v){(RT.at[k]=RT.at[k]||[])[i]=v;rtMark()}
+function rtSa(k,v){RT.as[k]=v;rtMark()}
+function rtEs(k,v){RT.ae[k]=v;rtMark()}
+function rtMark(){const R=RT;if(!R||R.done)return;let n=0;R.qs.forEach((q,k)=>{let d=false,part=false;if(q.type==="mc")d=R.am[k]!=null;else if(q.type==="tf"){d=q.items.every((_,i)=>R.at[k]?.[i]!=null);part=!d&&q.items.some((_,i)=>R.at[k]?.[i]!=null)}else if(q.type==="sa")d=!!String(R.as[k]||"").trim();else d=!!String(R.ae[k]||"").trim();n+=d;const e=$("rqd"+k);if(e){e.classList.toggle("done",d);e.classList.toggle("part",part)}});if($("rtdn"))$("rtdn").textContent=n}
+function rtTick(){const R=RT;if(!R||!R.on||R.done)return;const e=$("rtclk");if(R.end){const left=R.end-Date.now();if(e){e.textContent=clockTxt(left);e.style.color=left<60000?"#dc2626":""}if(left<=0)rtSubmit(true)}else if(e)e.textContent=clockTxt(Date.now()-R.t0)+" (không giới hạn)"}
+const rvNormSa=s=>String(s||"").toLowerCase().normalize("NFC").replace(/\s+/g,"").replace(/,/g,".").replace(/\.$/,"");
+function rvSaOk(q,v){const x=rvNormSa(v);if(!x)return false;return String(q.answer_text||"").split(/[;|\n]/).map(rvNormSa).filter(Boolean).some(k=>k===x||(isFinite(k)&&isFinite(x)&&Math.abs(+k-+x)<1e-9))}
+function rtGrade(R){const sc=R.t.score||{},w=q=>q.type==="mc"?+sc.pMC||0:q.type==="tf"?+sc.pTF||0:+sc.pSA||0;
+ const res=R.qs.map((q,k)=>{if(q.type==="mc")return{f:R.am[k]===q.answer?1:0};if(q.type==="tf"){const sel=R.at[k]||[],nc=q.items.filter((it,i)=>sel[i]===it.answer).length;return{f:tfPoints(nc,q.items.length),nc}}if(q.type==="sa")return{f:rvSaOk(q,R.as[k])?1:0};return{f:null}});
+ const sc2=res.map((r,k)=>({r,q:R.qs[k]})).filter(x=>x.r.f!=null),scale=+sc.scale||10;let total=0,max=scale;
+ if(sc.mode==="type"){const mx=sc2.reduce((a,x)=>a+w(x.q),0),raw=sc2.reduce((a,x)=>a+x.r.f*w(x.q),0);if(sc.norm){total=mx?raw/mx*scale:0;max=scale}else{total=raw;max=mx}}
+ else{const raw=sc2.reduce((a,x)=>a+x.r.f,0);total=sc2.length?raw/sc2.length*scale:0;max=scale}
+ return{res,total:Math.round(total*100)/100,max:Math.round(max*100)/100}}
+function rtSubmit(auto){const R=RT;if(!R||R.done)return;const un=R.qs.filter((q,k)=>q.type==="mc"?R.am[k]==null:q.type==="tf"?!q.items.every((_,i)=>R.at[k]?.[i]!=null):q.type==="sa"?!String(R.as[k]||"").trim():false).length;
+ if(!auto&&un&&!confirm(`Con còn ${un} câu chưa làm xong. Vẫn nộp bài?`))return;R.done=true;rtStop();R.G=rtGrade(R);
+ const c={mc:0,tf:0,sa:0},n={mc:0,tf:0,sa:0};R.qs.forEach((q,k)=>{if(n[q.type]!=null){n[q.type]++;c[q.type]+=R.G.res[k].f}});
+ if(!isTeacher())addScore({kind:"test",g:R.g,lesson:"rv:"+R.g+":"+R.t.id,score:R.G.max?Math.round(R.G.total/R.G.max*1000)/100:0,mc:[c.mc,n.mc],tf:[Math.round(c.tf*100)/100,n.tf],weak:[]});
+ R.auto=!!auto;rvRe();scrollTo(0,0)}
+function rvResHTML(){const R=RT,t=R.t,sh=Object.assign({score:true,counts:true,answers:true,explain:"wrong"},t.show),G=R.G,ex=sh.explain;
+ const nOk=G.res.filter(r=>r.f===1).length,nS=G.res.filter(r=>r.f!=null).length,nEs=R.qs.filter(q=>q.type==="es").length,pr=G.max?G.total/G.max:0;
+ let rev="";R.qs.forEach((q,k)=>{const r=G.res[k],ok=r.f===1,part=r.f!=null&&r.f>0&&r.f<1,mark=q.type==="es"?"📝":ok?"✅":part?"🟡":"❌";let b="";
+  if(q.type==="mc")b=q.options.map((o,i)=>`<div class="opt ${sh.answers!==false&&i===q.answer?"ok":i===R.am[k]&&!ok?"no":i===R.am[k]?"ok":""}"><b>${L[i]}</b><span>${esc(o)}</span></div>`).join("")+(R.am[k]==null?`<div class="muted">Con chưa chọn đáp án.</div>`:"");
+  else if(q.type==="tf"){const sel=R.at[k]||[];b=`<table class="tf">${q.items.map((it,i)=>`<tr class="${sel[i]===it.answer?"ok":"no"}"><td>${AB[i]}) ${esc(it.text)}</td>${sh.answers!==false?`<td class="c">Đáp án: <b>${it.answer?"Đúng":"Sai"}</b></td>`:""}<td class="c">Con chọn: ${sel[i]==null?"—":sel[i]?"Đúng":"Sai"}</td></tr>`).join("")}</table>`}
+  else if(q.type==="sa")b=`<div>Con trả lời: <b>${esc(R.as[k]||"—")}</b>${sh.answers!==false?` · Đáp án: <b>${esc(q.answer_text||"")}</b>`:""}</div>`;
+  else b=`<div>Bài làm của con: ${R.ae[k]?`<div class="note">${esc(R.ae[k])}</div>`:"—"}</div>${sh.answers!==false&&q.answer_text?`<div class="fb good"><b>Đáp án mẫu:</b> ${br(q.answer_text)}</div>`:""}`;
+  const showEx=q.explanation&&ex!=="none"&&(ex==="all"||!ok);
+  rev+=`<div class="qbox" style="margin-bottom:8px"><div class="qn">Câu ${k+1} ${mark}${q.type==="tf"?` · đúng ${r.nc}/${q.items.length} ý`:""}</div><div class="qt">${esc(q.question)}</div>${rvImgs(q)}${b}${showEx?`<div class="fb info">💡 <b>Giải thích:</b> ${br(q.explanation)}</div>`:""}</div>`});
+ return `<div ${isTeacher()?"":'oncontextmenu="return false"'}><div class="card" style="text-align:center"><div style="font-size:50px">${sh.score===false?"📝":pr>=.8?"🏆":pr>=.5?"👍":"💪"}</div><h3>${R.auto?"Hết giờ! ":""}Kết quả: ${esc(t.title)}</h3>${sh.score!==false?`<div class="score">${fmtPts(G.total)}<span style="font-size:22px">/${fmtPts(G.max)}</span></div>`:`<div class="fb info">Bài làm của con đã được ghi nhận. Điểm sẽ do thầy/cô công bố.</div>`}${sh.counts!==false?`<p>Đúng hoàn toàn <b>${nOk}/${nS}</b> câu chấm tự động${nEs?` · ${nEs} câu tự luận chưa tính điểm`:""}.</p>`:""}<div class="row" style="justify-content:center">${t.retry!==false?`<button class="btn" onclick="rvStart('${t.id}')">🔁 Làm lại</button>`:""}<button class="btn sec" onclick="RT=null;rvRe()">⬅ Danh sách bài</button></div></div><h3>Xem lại bài làm</h3>${rev}</div>`}
 
 /* ====== KHỞI ĐỘNG ====== */
 applyView();
