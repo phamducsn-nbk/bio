@@ -468,7 +468,7 @@ async function fj(url,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abo
 const cnum=x=>typeof x==="number"&&isFinite(x)?x:null;
 async function cnt(path){const j=await fj("https://abacus.jasoncameron.dev/"+path);return j?cnum(j.value):null}
 async function cntAlt(kind,key){const j=await fj(`https://api.counterapi.dev/v1/${NS}/${key}/${kind==="hit"?"up":""}`);return j?cnum(j.count):null}
-async function cntGas(kind,key){try{if(typeof N==="undefined"||!N.on||!N.on())return null;const j=await N.post("cnt",{kind,name:key});return j&&j.ok?cnum(j.v):null}catch(e){return null}}
+async function cntGas(kind,key){try{const X=window.NET;if(!X)return null;if(X.ready)await Promise.race([X.ready,new Promise(r=>setTimeout(r,4000))]);if(!X.on||!X.on())return null;const j=await X.post("cnt",{kind,name:key});return j&&j.ok?cnum(j.v):null}catch(e){return null}}
 function odo(n){let t=String(Math.max(0,n|0)).padStart(6,"0");return t.split("").map(c=>`<i class="dg">${c}</i>`).join("")}
 let cntSrc="";
 async function counter(kind,key){let v=await cnt(`${kind}/${NS}/${key}`);if(v!=null){cntSrc="abacus";return v}
@@ -486,13 +486,14 @@ let visitHit=false;
 async function stats(){const b=Math.floor(Date.now()/300000),ss=sessionStorage;
  /* mỗi lần mở trang = 1 lượt; các lần làm mới sau đó chỉ đọc số */
  let sv=await counter(visitHit?"get":"hit","visits");if(sv==null&&!visitHit)sv=await counter("hit","visits");
- if(sv!=null){if(!visitHit||sv>0)visitHit=true;store.set("kh_cnt_v",sv);cntShow("sv",sv)}else{const c=store.get("kh_cnt_v",0);if(c)cntShow("sv",c,true)}
+ if(sv!=null){if(!visitHit||sv>0)visitHit=true;sv=Math.max(sv,store.get("kh_cnt_v",0));store.set("kh_cnt_v",sv);cntShow("sv",sv)}else{const c=store.get("kh_cnt_v",0);if(c)cntShow("sv",c,true)}
  let seen=false;try{seen=ss.getItem("kh_b")===String(b)}catch(e){}
  let so=await counter(seen?"get":"hit","on"+b);if(so==null&&seen)so=await counter("hit","on"+b);try{ss.setItem("kh_b",String(b))}catch(e){}
  let pv=await counter("get","on"+(b-1));
  if(so!=null){const v=Math.max(so,pv||0);store.set("kh_cnt_o",v);cntShow("so",v)}else{const c=store.get("kh_cnt_o",0);if(c)cntShow("so",c,true)}}
 $('sv').innerHTML=odo(store.get("kh_cnt_v",0));setTimeout(()=>{stats().then(()=>{if(!visitHit)setTimeout(stats,5000)});setInterval(stats,300000)},200);
-$("stats").addEventListener("click",async()=>{if(!adminOK)return;toast("Đang kiểm tra máy đếm…");const r=await cntDiag();modal(`<h3>🔍 Kiểm tra máy đếm lượt truy cập</h3><div class="note">Chỉ giáo viên thấy mục này (bấm vào dòng "Lượt truy cập" ở đầu trang).</div>${r.map(x=>`<p><b>${esc(x[0])}</b><br>${esc(x[1])}</p>`).join("")}<p class="mut">Nguồn đang dùng: ${esc(cntSrc||"chưa có")}. Nếu cả hai máy đếm ngoài đều ❌ trong khi thiết bị khác vẫn vào được thì mạng của thiết bị/trường đang chặn; dùng nguồn Google Apps Script (cập nhật Code.gs) làm dự phòng.</p><div class="row"><button class="btn" onclick="closeModal()">Đóng</button></div>`)});
+$("stats").addEventListener("click",async()=>{if(!adminOK)return;toast("Đang kiểm tra máy đếm…");const r=await cntDiag();modal(`<h3>🔍 Kiểm tra máy đếm lượt truy cập</h3><div class="note">Chỉ giáo viên thấy mục này (bấm vào dòng "Lượt truy cập" ở đầu trang).</div>${r.map(x=>`<p><b>${esc(x[0])}</b><br>${esc(x[1])}</p>`).join("")}<p class="mut">Nguồn đang dùng: ${esc(cntSrc||"chưa có")}. Nếu cả hai máy đếm ngoài đều ❌ trong khi thiết bị khác vẫn vào được thì mạng của thiết bị/trường đang chặn; dùng nguồn Google Apps Script (cập nhật Code.gs) làm dự phòng.</p><hr><p><b>Đặt số khởi điểm cho máy đếm Google (nếu muốn nối tiếp số cũ)</b></p><div class="row"><input id="cntSeed" type="number" min="0" placeholder="vd. 4121" style="width:130px"> <button class="btn" onclick="cntSeed()">Lưu</button> <button class="btn" onclick="closeModal()">Đóng</button></div>`)});
+async function cntSeed(){const v=+$("cntSeed").value;if(!(v>=0))return toast("Nhập một số hợp lệ");try{const j=await window.NET.post("cnt_set",{name:"visits",v},true);toast(j&&j.ok?"✅ Đã đặt "+j.v:"Không đặt được: "+((j&&j.error)||"lỗi"))}catch(e){toast("Không kết nối được Apps Script")}}
 
 /* ---------- giao diện điện thoại / máy tính ---------- */
 const VM=[["auto","🔄","Tự động"],["m","📱","Điện thoại"],["d","🖥️","Máy tính"]];
