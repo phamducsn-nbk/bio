@@ -1551,7 +1551,7 @@ async function impFromImage(file,onProg){if(!aiUrl())throw new Error("Cần cài
  const s2=Math.min(1,1600/Math.max(full.width,full.height)),sm=document.createElement("canvas");sm.width=Math.round(full.width*s2);sm.height=Math.round(full.height*s2);sm.getContext("2d").drawImage(full,0,0,sm.width,sm.height);
  const skey="im_"+newId();BKSRC[skey]=full.toDataURL("image/jpeg",0.88);let data=sm.toDataURL("image/jpeg",0.86);onProg&&onProg("AI đang đọc ảnh…");const qs=impNorm(await impAI({image:data}));
  for(const q of qs){q.imgs=[];q.pgs=[{key:skey,p:1,r:{x:0,y:0,w:full.width,h:full.height}}];if(q.fig){const f=q.fig,x0=Math.max(0,Math.min(f.x0,f.x1))/1000*full.width,x1=Math.min(1000,Math.max(f.x0,f.x1))/1000*full.width,y0=Math.max(0,Math.min(f.y0,f.y1))/1000*full.height,y1=Math.min(1000,Math.max(f.y0,f.y1))/1000*full.height,w=x1-x0,h=y1-y0;
-   if(w>40&&h>40){const pad=10,sx=Math.max(0,x0-pad),sy=Math.max(0,y0-pad),sw=Math.min(full.width-sx,w+2*pad),sh=Math.min(full.height-sy,h+2*pad),c=document.createElement("canvas");c.width=sw;c.height=sh;c.getContext("2d").drawImage(full,sx,sy,sw,sh,0,0,sw,sh);const e=await bkEnhance(c);if(e){e.src={key:skey,r:{x:sx+e.box.x,y:sy+e.box.y,w:e.box.w,h:e.box.h}};q.imgs.push(e)}}}}
+   if(w>40&&h>40){const pad=10,sx=Math.max(0,x0-pad),sy=Math.max(0,y0-pad),sw=Math.min(full.width-sx,w+2*pad),sh=Math.min(full.height-sy,h+2*pad),c=document.createElement("canvas");c.width=sw;c.height=sh;c.getContext("2d").drawImage(full,sx,sy,sw,sh,0,0,sw,sh);const e=await bkEnhance(c,{sciOnly:true});if(e){e.src={key:skey,r:{x:sx+e.box.x,y:sy+e.box.y,w:e.box.w,h:e.box.h}};q.imgs.push(e)}}}}
  return qs}
 
 /* ---------- TRỘN ĐỀ TỪ FILE WORD → mã đề, bản in A4, .docx / PDF ---------- */
@@ -1823,7 +1823,7 @@ async function bkEnhance(src,opt){opt=opt||{};let bmp;try{if(src instanceof Uint
  const d=x.getImageData(0,0,w0,h0).data;let x0=w0,y0=h0,x1=-1,y1=-1;
  for(let y=0;y<h0;y++)for(let i=0,p=y*w0*4;i<w0;i++,p+=4){if(d[p]+d[p+1]+d[p+2]<735){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}}
  if(x1<0){x0=0;y0=0;x1=w0-1;y1=h0-1}if(opt.noTrim){x0=0;y0=0;x1=w0-1;y1=h0-1}const pad=opt.noTrim?0:8;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w0-1,x1+pad);y1=Math.min(h0-1,y1+pad);
- const cw=x1-x0+1,ch=y1-y0+1;if(!opt.noJunk&&bkIsJunk(c,x0,y0,cw,ch))return null;let sc=cw<800?Math.min(3,800/cw):cw>1400?1400/cw:1;const W=Math.round(cw*sc),H=Math.round(ch*sc);
+ const cw=x1-x0+1,ch=y1-y0+1;if(!opt.noJunk&&(bkIsJunk(c,x0,y0,cw,ch)||(opt.sciOnly&&bkIsNonSci(c,x0,y0,cw,ch))))return null;let sc=cw<800?Math.min(3,800/cw):cw>1400?1400/cw:1;const W=Math.round(cw*sc),H=Math.round(ch*sc);
  const c2=document.createElement("canvas");c2.width=W;c2.height=H;const g=c2.getContext("2d",{willReadFrequently:true});g.fillStyle="#fff";g.fillRect(0,0,W,H);g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(c,x0,y0,cw,ch,0,0,W,H);
  /* làm nét nhẹ (unsharp mask 3x3) */
  if(opt.sharpen!==false&&W*H<2.5e6){const im=g.getImageData(0,0,W,H),s=im.data,o=new Uint8ClampedArray(s.length),amt=0.7;
@@ -1831,6 +1831,21 @@ async function bkEnhance(src,opt){opt=opt||{};let bmp;try{if(src instanceof Uint
   im.data.set(o);g.putImageData(im,0,0)}
  let data=c2.toDataURL("image/png");if(data.length>420000)data=c2.toDataURL("image/jpeg",0.9);return{data,w:W,h:H,box:{x:x0,y:y0,w:cw,h:ch}}}
 /* mã QR / logo nhị phân vuông nhỏ → bỏ */
+/* Chỉ cắt hình KHOA HỌC (sơ đồ cơ chế, quá trình, cấu trúc sinh học). Bỏ qua bảng biểu có kẻ ô và phiếu tô đáp án (lưới ô tròn). */
+function bkIsNonSci(c,x0,y0,cw,ch){const f=Math.min(1,900/Math.max(cw,ch)),w=Math.max(1,Math.round(cw*f)),h=Math.max(1,Math.round(ch*f)),t=document.createElement("canvas");t.width=w;t.height=h;const g=t.getContext("2d",{willReadFrequently:true});g.fillStyle="#fff";g.fillRect(0,0,w,h);g.drawImage(c,x0,y0,cw,ch,0,0,w,h);
+ const d=g.getImageData(0,0,w,h).data,N=w*h,ink=new Uint8Array(N);for(let i=0;i<N;i++)ink[i]=(d[i*4]+d[i*4+1]+d[i*4+2])<450?1:0;
+ /* 1) bảng: nhiều đường kẻ ngang dài + đường kẻ dọc */
+ const rowR=new Float32Array(h),colR=new Float32Array(w);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(ink[y*w+x]){rowR[y]++;colR[x]++}
+ const grp=(a,len)=>{let n=0,on=false;for(let i=0;i<a.length;i++){const hit=a[i]/len>=0.55;if(hit&&!on)n++;on=hit}return n},hl=grp(rowR,w),vl=grp(colR,h);
+ if(w>=120&&h>=60&&((hl>=3&&vl>=2)||hl>=5))return true;
+ /* 2) phiếu tô đáp án: nhiều vòng tròn rỗng cùng cỡ xếp lưới */
+ const seen=new Uint8Array(N),st=new Int32Array(N),sizes=[];
+ for(let i=0;i<N;i++){if(!ink[i]||seen[i])continue;let sp=0,n=0,a=w,b=h,e=-1,k=-1;st[sp++]=i;seen[i]=1;
+  while(sp){const p=st[--sp],x=p%w,y=(p/w)|0;n++;if(x<a)a=x;if(x>e)e=x;if(y<b)b=y;if(y>k)k=y;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=w||ny>=h)continue;const q=ny*w+nx;if(ink[q]&&!seen[q]){seen[q]=1;st[sp++]=q}}}
+  const bw=e-a+1,bh=k-b+1;if(bw<14||bh<14||bw>80||bh>80)continue;const ar=bw/bh;if(ar<0.75||ar>1.33)continue;if(n/(bw*bh)>0.65)continue;sizes.push((bw+bh)/2)}
+ if(sizes.length>=14){sizes.sort((p,q)=>p-q);const m=sizes[sizes.length>>1],near=sizes.filter(v=>Math.abs(v-m)<=0.25*m).length;if(near>=14&&near/sizes.length>=0.6)return true}
+ return false}
 function bkIsJunk(c,x0,y0,cw,ch){const ar=cw/ch;if(ar<0.85||ar>1.18||cw>900||cw<40)return false;const t=document.createElement("canvas");t.width=t.height=64;const g=t.getContext("2d",{willReadFrequently:true});g.imageSmoothingEnabled=false;g.fillStyle="#fff";g.fillRect(0,0,64,64);g.drawImage(c,x0,y0,cw,ch,0,0,64,64);const d=g.getImageData(0,0,64,64).data;let bin=0,blk=0,tr=0;
  for(let y=0;y<64;y++){let prev=-1;for(let x=0;x<64;x++){const p=(y*64+x)*4,l=(d[p]+d[p+1]+d[p+2])/3;if(l<70||l>185)bin++;const b=l<128?1:0;if(b)blk++;if(prev>=0&&b!==prev)tr++;prev=b}}
  return bin/4096>0.9&&blk/4096>0.25&&blk/4096<0.7&&tr/64>9}
@@ -1859,7 +1874,7 @@ async function bkCropPdf(P,lines,qs,onProg){const s=2.2,segs=[];
  const byPage={};segs.forEach(z=>(byPage[z.p]=byPage[z.p]||[]).push(z));let done=0;
  for(const pn of Object.keys(byPage)){const pg=await P.pdf.getPage(+pn),vp=pg.getViewport({scale:s}),cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
   const pkey="pg"+pn+"_"+newId();BKSRC[pkey]=cv.toDataURL("image/jpeg",0.82);byPage[pn].forEach(z=>{const q=qs[z.qi];(q.pgs=q.pgs||[]).push({key:pkey,p:+pn,r:{x:0,y:Math.max(0,z.y0*s-8),w:cv.width,h:Math.min(cv.height-Math.max(0,z.y0*s-8),(z.y1-z.y0)*s+16)}})});
-  for(const z of byPage[pn]){const figs=bkFigures(cv,P.pages[pn].rects,z.y0*s,z.y1*s,s);for(const f of figs){const mid=f.y+f.h/2;if(mid<cv.height*0.05||mid>cv.height*0.95)continue;const c2=document.createElement("canvas");c2.width=f.w;c2.height=f.h;c2.getContext("2d").drawImage(cv,f.x,f.y,f.w,f.h,0,0,f.w,f.h);const e=await bkEnhance(c2);if(e){e.src={key:pkey,r:{x:f.x+e.box.x,y:f.y+e.box.y,w:e.box.w,h:e.box.h}};(qs[z.qi].imgs=qs[z.qi].imgs||[]).push(e)}}}
+  for(const z of byPage[pn]){const figs=bkFigures(cv,P.pages[pn].rects,z.y0*s,z.y1*s,s);for(const f of figs){const mid=f.y+f.h/2;if(mid<cv.height*0.05||mid>cv.height*0.95)continue;const c2=document.createElement("canvas");c2.width=f.w;c2.height=f.h;c2.getContext("2d").drawImage(cv,f.x,f.y,f.w,f.h,0,0,f.w,f.h);const e=await bkEnhance(c2,{sciOnly:true});if(e){e.src={key:pkey,r:{x:f.x+e.box.x,y:f.y+e.box.y,w:e.box.w,h:e.box.h}};(qs[z.qi].imgs=qs[z.qi].imgs||[]).push(e)}}}
   done++;if(onProg)onProg(done,Object.keys(byPage).length)}}
 /* ---------- phân loại lớp / chương / bài (nhiều lớp) ---------- */
 const bkNorm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/[^a-z0-9 ]/g," ");
