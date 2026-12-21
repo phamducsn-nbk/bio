@@ -1416,17 +1416,20 @@ async function impReadDocx(buf,withImgs){const td=new TextDecoder(),x=await unzi
  const W="http://schemas.openxmlformats.org/wordprocessingml/2006/main",RN="http://schemas.openxmlformats.org/officeDocument/2006/relationships",MN="http://schemas.openxmlformats.org/officeDocument/2006/math",AN="http://schemas.openxmlformats.org/drawingml/2006/main",rel={};
  if(withImgs&&x["word/_rels/document.xml.rels"]){const rd=new DOMParser().parseFromString(td.decode(x["word/_rels/document.xml.rels"]),"application/xml");for(const r of rd.getElementsByTagName("Relationship"))rel[r.getAttribute("Id")]="word/"+String(r.getAttribute("Target")).replace(/^\/?(word\/)?/,"")}
  const doc=new DOMParser().parseFromString(xml,"application/xml"),out=[];
- for(const p of doc.getElementsByTagNameNS(W,"p")){let t="",mk=false,seen=0;const imgs=[];
+ for(const p of doc.getElementsByTagNameNS(W,"p")){let t="",mk=false;const imgs=[],fls=[];
   if(withImgs){const ids=[];for(const bl of p.getElementsByTagNameNS(AN,"blip")){const id=bl.getAttributeNS(RN,"embed");if(id)ids.push(id)}for(const im of p.getElementsByTagName("v:imagedata")){const id=im.getAttributeNS(RN,"id");if(id)ids.push(id)}
    ids.forEach(id=>{const f=rel[id];if(f&&x[f]){const ext=f.split(".").pop().toLowerCase();imgs.push({bytes:x[f],ext,mime:{png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",bmp:"image/bmp",webp:"image/webp"}[ext]||""})}})}
   for(const r of p.getElementsByTagNameNS(W,"r")){let rt="";for(const c of r.childNodes){const ln=c.localName;if(ln==="t")rt+=c.textContent;else if(ln==="tab")rt+=" ";else if(ln==="br")rt+="\n"}
    if(!rt&&!r.getElementsByTagNameNS(MN,"t").length)continue;
-   const u=r.getElementsByTagNameNS(W,"u")[0],col=r.getElementsByTagNameNS(W,"color")[0],hl=r.getElementsByTagNameNS(W,"highlight")[0];
-   const marked=(u&&u.getAttributeNS(W,"val")!=="none")||hl||(col&&/^(FF0000|C00000|E00000|FF0101)$/i.test(col.getAttributeNS(W,"val")||""));
-   if(seen<3&&rt.trim()){if(marked)mk=true;seen+=rt.trim().length}
+   const rp=[...r.children].find(c=>c.localName==="rPr"),g=n=>rp?[...rp.children].find(c=>c.localName===n):null;let f=0;
+   if(rp){const u=g("u");if(u&&!/^none$/i.test(u.getAttributeNS(W,"val")||"single"))f|=1;
+    const col=g("color");if(col){const v=(col.getAttributeNS(W,"val")||"").toUpperCase(),th=col.getAttributeNS(W,"themeColor")||"";if(v&&v!=="AUTO"){if(!/^(000000|000|FFFFFF|FFF)$/.test(v))f|=2}else if(th&&!/^(text1|dark1|background1|light1)$/i.test(th))f|=2}
+    const hl=g("highlight");if(hl&&!/^none$/i.test(hl.getAttributeNS(W,"val")||""))f|=4;const sh=g("shd");if(sh){const fl=(sh.getAttributeNS(W,"fill")||"").toUpperCase();if(fl&&fl!=="AUTO"&&fl!=="FFFFFF")f|=4}
+    const bd=g("b");if(bd&&!/^(0|false|off)$/i.test(bd.getAttributeNS(W,"val")||"1"))f|=8}
+   if(f&&rt.trim())fls.push({s:rt,f});if(f&7&&rt.trim())mk=true;
    t+=rt}
   for(const m of p.getElementsByTagNameNS(MN,"t"))if(!t.includes(m.textContent))t+=" "+m.textContent;
-  t=t.replace(/[ \t]+/g," ").trim();if(t||imgs.length)out.push(imgs.length?{t,mk,imgs}:{t,mk})}
+  t=t.replace(/[ \t]+/g," ").trim();if(t||imgs.length){const o={t,mk};if(imgs.length)o.imgs=imgs;if(fls.length)o.fl=fls;out.push(o)}}
  return out}
 function impJoin(a){let t="",px=null;a.forEach(z=>{if(px!==null&&!/\s$/.test(t)&&!/^\s/.test(z.s)&&(z.x-px)>0.18*(z.fs||10))t+=" ";t+=z.s;px=z.x+(z.w||0)});return t.replace(/\s+/g," ").trim()}
 async function impReadPdf(buf){const lib=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
@@ -1436,10 +1439,17 @@ async function impReadPdf(buf){const lib=await import("https://cdn.jsdelivr.net/
   rows.sort((a,b)=>b.y-a.y).forEach(r=>{const t=impJoin(r.a.sort((a,b)=>a.x-b.x));if(t)out.push({t,mk:false,p:i})})}
  return out}
 function impLines(txt){return String(txt||"").split(/\r?\n/).map(s=>s.replace(/[ \t]+/g," ").trim()).filter(Boolean).map(t=>({t,mk:false}))}
+/* đáp án đánh dấu trong Word: bit 1 = gạch chân, 2 = chữ màu (đỏ/xanh…), 4 = tô nền/highlight, 8 = in đậm */
+const impNz=x=>String(x||"").replace(/\s+/g," ").trim().toLowerCase();
+function impFl(L,piece){if(!L||!L.fl||!L.fl.length)return 0;const P=impNz(piece),lab=(P.match(/^([a-d])\s*[.)]/)||[])[1];let b=0;
+ for(const r of L.fl){const x=impNz(r.s);if(!x)continue;const m=x.match(/^([a-d])\s*[.)]?$/);if(m){if(lab&&m[1]===lab)b|=r.f}else if(P.includes(x))b|=r.f}return b}
+function impPick(arr,order,fn){for(const bit of order){const ix=[];arr.forEach((o,i)=>{if(o.fl&bit)ix.push(i)});const r=fn(ix,arr.length);if(r)return r}return null}
 /* --- tách câu bằng quy tắc --- */
 function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*\d+\s*[.:)]?\s*(.*)$/,OP=/^([A-D])\s*[.)]\s*(.*)$/,TI=/^([a-d])\s*\)\s*(.*)$/,AN=/^(?:Đáp án|ĐÁP ÁN|Đ\/A|Key|Answer)\s*[:：.]?\s*(.*)$/i,EP=/^(?:Hướng dẫn(?: chấm)?|Lời giải|Giải thích|HD|Gợi ý)\s*[:：.]?\s*(.*)$/i;let q=null,mode="stem",lastQ=null;
  const fin=(end)=>{if(!q)return;q.i1=end;q.question=impTxt(q.stem);const mcN=q.options.length,tfN=q.items.length;
-  if(mcN>=2){q.type="mc";q.options=q.options.map(o=>impTxt(o.t));}else if(tfN>=2){q.type="tf";q.items=q.items.map((i,k)=>({text:impTxt(i.t),answer:q.tfkey&&typeof q.tfkey["abcd"[k]]==="boolean"?q.tfkey["abcd"[k]]:null}))}else{q.type="es"}
+  if(mcN>=2){q.type="mc";if(q.ans==null){const r=impPick(q.options,[4,1,2,8],ix=>ix.length===1?ix:null);if(r)q.ans=r[0]}q.options=q.options.map(o=>impTxt(o.t));}else if(tfN>=2){q.type="tf";
+   const mk=q.tfkey?null:impPick(q.items,[2,1,4,8],(ix,n)=>ix.length>=1&&ix.length<n?ix:null);
+   q.items=q.items.map((i,k)=>({text:impTxt(i.t),answer:q.tfkey&&typeof q.tfkey["abcd"[k]]==="boolean"?q.tfkey["abcd"[k]]:mk?mk.includes(k):null}))}else{q.type="es"}
   if(q.type==="mc"&&q.ans!=null&&!(q.ans>=0&&q.ans<q.options.length))q.ans=null;
   const o={type:q.type,question:q.question||(q.type==="tf"?"Xét các phát biểu sau:":""),level:2,explanation:impTxt(q.exp||""),ok:true,i0:q.i0,i1:q.i1,imgs:q.imgs||[]};
   if(q.type==="mc"){o.options=q.options;o.answer=q.ans==null?-1:q.ans}else if(q.type==="tf"){o.items=q.items}else{o.answer_text=impTxt(q.exp||"")}
@@ -1447,17 +1457,17 @@ function impParse(lines){const qs=[],QS=/^\s*(?:Câu|CÂU|Bài|BÀI|Question)\s*
  for(let li=0;li<lines.length;li++){const L=lines[li];let t=L.t,m=t.match(QS);
   if(!m&&/^PHẦN\s+(?:I{1,3}|IV|V|\d)\b/i.test(t))continue;
   if(m){fin(li-1);q={stem:m[1],options:[],items:[],ans:null,exp:"",tfkey:null,i0:li,imgs:[...(L.imgs||[])]};mode="stem";
-   const im=m[1].match(/^(.*?)\s+A\s*[.)]\s(.*)$/);if(im&&/\sB\s*[.)]\s/.test(im[2])){q.stem=im[1];("A. "+im[2]).split(/\s+(?=[B-D]\s*[.)]\s)/).forEach(p=>{const mm=p.match(OP);if(mm)q.options.push({t:mm[2],mk:false})});mode="opt"}continue}
+   const im=m[1].match(/^(.*?)\s+A\s*[.)]\s(.*)$/);if(im&&/\sB\s*[.)]\s/.test(im[2])){q.stem=im[1];("A. "+im[2]).split(/\s+(?=[B-D]\s*[.)]\s)/).forEach(p=>{const mm=p.match(OP);if(mm)q.options.push({t:mm[2],fl:impFl(L,p)})});mode="opt"}continue}
   if(!q)continue;
   if(L.imgs)q.imgs.push(...L.imgs);if(!t)continue;
   if(AN.test(t)){const a=t.match(AN)[1];mode="ans";const one=a.match(/^([A-D])\b/i);if(one&&!/[a-d]\s*[)\-]/.test(a))q.ans="ABCD".indexOf(one[1].toUpperCase());
    const tfk=[...a.matchAll(/([a-d])\s*[)\-:]?\s*(Đúng|Sai|Đ|S)(?=[\s,;.]|$)/gi)];if(tfk.length)q.tfkey=Object.fromEntries(tfk.map(z=>[z[1].toLowerCase(),/^đ/i.test(z[2])]));continue}
   if(EP.test(t)){q.exp=t.match(EP)[1];mode="exp";continue}
   if(mode==="ans"||mode==="exp"){if(mode==="exp")q.exp+=" "+t;continue}
-  if(/^A\s*[.)]\s/.test(t)&&/\s[B-D]\s*[.)]\s/.test(t)){t.split(/\s+(?=[B-D]\s*[.)]\s)/).forEach(p=>{const mm=p.match(OP);if(mm)q.options.push({t:mm[2],mk:false})});mode="opt";continue}
-  const mo=t.match(OP);if(mo&&(q.options.length||mo[1]==="A")){q.options.push({t:mo[2],mk:L.mk});if(L.mk)q.ans=q.options.length-1;mode="opt";continue}
-  const mt=t.match(TI);if(mt&&(q.items.length||mt[1]==="a")){q.items.push({t:mt[2],a:null});mode="item";continue}
-  if(mode==="opt"&&q.options.length)q.options[q.options.length-1].t+=" "+t;else if(mode==="item"&&q.items.length)q.items[q.items.length-1].t+=" "+t;else q.stem+=" "+t}
+  if(/^A\s*[.)]\s/.test(t)&&/\s[B-D]\s*[.)]\s/.test(t)){t.split(/\s+(?=[B-D]\s*[.)]\s)/).forEach(p=>{const mm=p.match(OP);if(mm)q.options.push({t:mm[2],fl:impFl(L,p)})});mode="opt";continue}
+  const mo=t.match(OP);if(mo&&(q.options.length||mo[1]==="A")){q.options.push({t:mo[2],fl:impFl(L,t)});mode="opt";continue}
+  const mt=t.match(TI);if(mt&&(q.items.length||mt[1]==="a")){q.items.push({t:mt[2],fl:impFl(L,t)});mode="item";continue}
+  if(mode==="opt"&&q.options.length){const o=q.options[q.options.length-1];o.t+=" "+t;o.fl|=impFl(L,t)}else if(mode==="item"&&q.items.length){const o=q.items[q.items.length-1];o.t+=" "+t;o.fl|=impFl(L,t)}else q.stem+=" "+t}
  fin(lines.length-1);
  return qs}
 /* --- AI --- */
@@ -1472,7 +1482,7 @@ function impOpen(){IMP2={qs:[],g:EX.g,lesson:"",lv:2,busy:false,src:""};IMP2.les
 function impHome(){modal(`<h3>📂 Nhập đề từ file vào ngân hàng câu hỏi</h3>
  <p class="muted" style="margin-top:0">Dùng được cho <b>mọi môn</b>: hệ thống chỉ đọc cấu trúc “Câu 1… A. B. C. D.” / “a) b) c) d)”, không phụ thuộc nội dung. Sau khi nhập, các câu nằm trong ngân hàng nên dùng luôn được ma trận, trộn mã đề, đáp án và xuất Word.</p>
  <div class="row"><input type="file" id="imp_f" accept=".docx,.pdf,.txt,image/*"><button class="btn" onclick="impLoadFile()">📄 Đọc tệp</button></div>
- <p class="muted" style="margin:4px 0">• <b>Word (.docx)</b>: đọc trực tiếp; đáp án <u>gạch chân</u> hoặc tô <span style="color:red">đỏ</span> được nhận tự động. • <b>PDF có chữ</b>: cần internet để tải bộ đọc PDF. • <b>Google Docs / Drive</b>: mở tài liệu → Tệp → Tải xuống → Microsoft Word (.docx) rồi chọn ở đây, hoặc chọn tất cả (Ctrl+A), sao chép và dán vào ô bên dưới.</p>
+ <p class="muted" style="margin:4px 0">• <b>Word (.docx)</b>: đọc trực tiếp; đáp án được nhận tự động khi <u>gạch chân</u>, <span style="color:red">chữ màu</span> (đỏ, xanh…), <mark>tô nền</mark> hoặc <b>in đậm</b> (chỉ MỘT phương án trong câu được đánh dấu); câu Đúng/Sai: các ý <span style="color:red">chữ màu</span>/gạch chân/tô nền là <b>Đúng</b>, ý còn lại là Sai. • <b>PDF có chữ</b>: cần internet để tải bộ đọc PDF. • <b>Google Docs / Drive</b>: mở tài liệu → Tệp → Tải xuống → Microsoft Word (.docx) rồi chọn ở đây, hoặc chọn tất cả (Ctrl+A), sao chép và dán vào ô bên dưới.</p>
  <textarea id="imp_t" rows="8" style="width:100%" placeholder="Hoặc dán nội dung đề vào đây…">${esc(IMP2.src)}</textarea>
  <div class="row" style="margin-top:8px"><button class="btn" onclick="impRun(false)">🔍 Tách câu hỏi (theo quy tắc)</button><button class="btn" style="background:#7c3aed" onclick="impRun(true)" ${aiUrl()?"":"disabled title='Chưa cài AI'"}>✨ AI tách câu &amp; soạn đáp án</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="imp_msg" class="muted" style="margin-top:6px"></div>`,true)}
 const impMsg=t=>{const m=$("imp_msg");if(m)m.innerHTML=t};
