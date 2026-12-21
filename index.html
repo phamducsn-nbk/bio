@@ -2076,8 +2076,12 @@ async function khoToMix(){const its=KHO.items.filter(i=>KHO.sel.has(i.id));if(!i
   o.imgs=(q.imgs||[]).filter(m=>KHO.img[m.id]).map(m=>{const k="b:"+m.id;MX.imgData[k]=KHO.img[m.id];return{k,w:m.w,h:m.h}});MX.qs.push(o)});
  MX.use={};mxSave();const nm=its.filter(i=>kiMiss({type:i.type,answer:i.q.answer,items:i.q.items})).length;toast(`✅ Đã đưa ${its.length} câu vào Trộn đề${nm?` (${nm} câu chưa có đáp án)`:""}`);mixOpen()}
 /* ---------- tải tài liệu vào kho ---------- */
-function khoImport(){KHO.imp={qs:[],hint:"",src:"",busy:false};khoImpHome()}
-function khoImpHome(){modal(`<h3>⬆ Tải tài liệu vào NGÂN HÀNG ĐỀ</h3><p class="muted" style="margin-top:0">Hỗ trợ Word (.docx, ảnh trong file được tách tự động), PDF có chữ (tự khoanh vùng hình rồi cắt, làm nét), <b>ảnh chụp/ảnh màn hình đề</b> (AI đọc chữ và khoanh hình) hoặc dán văn bản. Tự loại bỏ quảng cáo, link, tên người, mã QR, watermark. Hệ thống tách câu, gợi ý lớp / chương / mức độ nhận thức; thầy/cô duyệt rồi mới lưu.</p>
+function khoImport(){const k=KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung",ko=khoObj(k),ok=ko&&(ko.topics||[]).some(t=>t.id===KHO.f.ct),tp=ok&&ko.topics.find(t=>t.id===KHO.f.ct),okl=tp&&tp.les.some(l=>l.id===KHO.f.cl);
+ KHO.imp={qs:[],hint:"",src:"",busy:false,kho:k,ctS:{t:ok?KHO.f.ct:"",l:okl?KHO.f.cl:""}};khoImpHome()}
+function khoDest(){const I=KHO.imp,opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(t)}</option>`).join("");
+ return `<div class="fb hint" style="margin:6px 0"><b>📥 LƯU THẲNG VÀO:</b> <select onchange="KHO.imp.kho=this.value;KHO.imp.ctS={t:'',l:''};khoImpHome()">${opt([["chung","Kho chung"],...KHO.khos.map(k=>[k.id,k.name])],I.kho)}</select>${ctPickHTML(I.kho,I.ctS=I.ctS||{t:"",l:""},"khoImpHome")}<div class="muted" style="font-size:12px">Chọn kho và thư mục <b>trước</b>, rồi chọn tệp: các câu đọc được sẽ vào đúng chỗ này, không cần chuyển từ Kho chung sang.</div></div>`}
+
+function khoImpHome(){modal(`<h3>⬆ Tải tài liệu vào NGÂN HÀNG ĐỀ</h3><p class="muted" style="margin-top:0">Hỗ trợ Word (.docx, ảnh trong file được tách tự động), PDF có chữ (tự khoanh vùng hình rồi cắt, làm nét), <b>ảnh chụp/ảnh màn hình đề</b> (AI đọc chữ và khoanh hình) hoặc dán văn bản. Tự loại bỏ quảng cáo, link, tên người, mã QR, watermark. Hệ thống tách câu, gợi ý lớp / chương / mức độ nhận thức; thầy/cô duyệt rồi mới lưu.</p>${khoDest()}
  <div class="row"><input type="file" id="ki_f" accept=".docx,.pdf,.txt,image/*" multiple></div><textarea id="ki_t" rows="5" style="width:100%;margin:6px 0" placeholder="hoặc dán nội dung đề vào đây…">${esc(KHO.imp.src||"")}</textarea>
  <div class="row"><label>Nguồn/ghi chú: <input type="text" id="ki_s" placeholder="VD: Đề HSG 9 năm 2025" style="width:220px"></label><label>Lớp: <select id="ki_g"><option value="">Tự nhận diện</option>${GR.map(([g,n])=>`<option value="${g}">${n}</option>`).join("")}</select></label></div>
  <div class="row" style="margin-top:8px"><button class="btn" onclick="khoImpRun()">🔍 Đọc &amp; phân loại</button><button class="btn sec" onclick="closeModal()">Đóng</button></div><div id="ki_msg" class="muted" style="margin-top:6px"></div>`,true)}
@@ -2099,7 +2103,7 @@ async function khoImpRun(){const f=$("ki_f").files[0],txt=$("ki_t").value,I=KHO.
   const qs=await bkExtract([...($("ki_f").files||[])],txt,kiMsg);
   if(!qs.length)return kiMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
   kiMsg("⏳ Đang phân loại mức độ nhận thức…");const cl=await bkClassify(qs,I.hint,(a,b)=>kiMsg(`⏳ AI phân loại ${a}/${b}…`));
-  I.qs=qs.map((q,k)=>{const c=cl[k];return{...q,maps:c.maps,level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true}});I.kho=I.kho||(KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung");khoImpReview()}
+  I.qs=qs.map((q,k)=>{const c=cl[k];return{...q,maps:c.maps,level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true,ct:(I.ctS&&I.ctS.t)||"",cl:(I.ctS&&I.ctS.t&&I.ctS.l)||""}});I.kho=I.kho||(KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung");khoImpReview()}
  catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 const kiMiss=q=>q.type==="mc"?q.answer<0:q.type==="tf"?q.items.some(i=>i.answer==null):false;
 const kiBad=q=>false;
