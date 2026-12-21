@@ -2103,7 +2103,7 @@ async function khoImpRun(){const f=$("ki_f").files[0],txt=$("ki_t").value,I=KHO.
   const qs=await bkExtract([...($("ki_f").files||[])],txt,kiMsg);
   if(!qs.length)return kiMsg(`<span style="color:#b91c1c">Không nhận ra câu hỏi nào (cần “Câu 1.”, “A.”, “a)”).</span>`);
   kiMsg("⏳ Đang phân loại mức độ nhận thức…");const cl=await bkClassify(qs,I.hint,(a,b)=>kiMsg(`⏳ AI phân loại ${a}/${b}…`));
-  I.qs=qs.map((q,k)=>{const c=cl[k];return{...q,maps:c.maps,level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true,ct:(I.ctS&&I.ctS.t)||"",cl:(I.ctS&&I.ctS.t&&I.ctS.l)||""}});I.kho=I.kho||(KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung");khoImpReview()}
+  I.qs=qs.map((q,k)=>{const c=cl[k];return{...q,maps:c.maps,level:c.lv,topic:c.topic||"",ai:c.ai,answer:q.answer,ok:true,ct:(I.ctS&&I.ctS.t)||"",cl:(I.ctS&&I.ctS.t&&I.ctS.l)||""}});I.kho=I.kho||(KHO.cur&&KHO.cur!=="*"?KHO.cur:"chung");if(!KHO.loaded)try{await khoLoad()}catch(e){}khoDupScan(true);khoImpReview()}
  catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 const kiMiss=q=>q.type==="mc"?q.answer<0:q.type==="tf"?q.items.some(i=>i.answer==null):false;
 const kiBad=q=>false;
@@ -2119,6 +2119,15 @@ function kbApply(mode){const I=KHO.imp,B=I.bulk,sel=I.qs.filter(q=>q.ok);if(!sel
  if((mode==="replace"||mode==="add")&&!m)return toast("Hãy chọn chương","err");
  sel.forEach(q=>{q.maps=q.maps||[];if(mode==="replace"){q.maps=[{...m}];q.free=false}else if(mode==="add"){if(!q.maps.some(x=>x.g===m.g&&x.ch===m.ch&&x.ls===m.ls))q.maps.push({...m});q.free=false}else if(mode==="free"){q.maps=[];q.free=true}else{q.maps=[];q.free=false}kmSync(q)});
  toast(`✅ Đã ${mode==="replace"?"gán":mode==="add"?"gán thêm cho":mode==="free"?"đặt không gán bài cho":"xóa cách gán của"} ${sel.length} câu`);khoImpReview()}
+/* ----- phát hiện câu trùng: trong chính lần nhập + với câu đã có trong ngân hàng ----- */
+function khoDupScan(untick){const I=KHO.imp,qs=I.qs,ex=KHO.items||[];let nb=0,nk=0;
+ qs.forEach((q,i)=>{q.dup=null;
+  for(let j=0;j<i;j++){if(mxSame(q,qs[j])){q.dup={k:"b",n:j+1};nb++;break}}
+  if(!q.dup){for(const it of ex){if(it.q&&mxSame(q,it.q)){const kk=khoOf(it),o=khoObj(kk),tp=(o&&o.topics||[]).find(t=>t.id===it.q.ct);q.dup={k:"k",kho:khoName(kk),ct:tp?tp.name:"",id:it.id};nk++;break}}}
+  if(q.dup&&untick)q.ok=false});
+ I.dupB=nb;I.dupK=nk;return nb+nk}
+function khoDupOff(){KHO.imp.qs.forEach(q=>{if(q.dup)q.ok=false});khoImpReview()}
+function khoDupRescan(){khoDupScan(true);khoImpReview();toast(KHO.imp.dupB+KHO.imp.dupK?`🔁 Có ${KHO.imp.dupB+KHO.imp.dupK} câu trùng (đã bỏ tích)`:"✅ Không có câu trùng")}
 function khoSelAllImp(on){KHO.imp.qs.forEach(q=>q.ok=on);khoImpReview()}
 function khoSelValid(){KHO.imp.qs.forEach(q=>q.ok=!kiMiss(q));khoImpReview()}
 const kiUnm=q=>!(q.maps&&q.maps.length)||(q.maps.every(m=>m.src==="rule"&&/^Chưa khớp/.test(m.why||""))),kiFree=(i,on)=>{const q=KHO.imp.qs[i];if(on){q.maps=[];q.free=true}else q.free=false;khoImpReview()};
@@ -2128,11 +2137,12 @@ function khoImpReview(){const I=KHO.imp,qs=I.qs,miss=qs.filter(q=>q.ok&&kiMiss(q
  <div class="fb hint" style="margin-bottom:8px;position:sticky;top:0;z-index:5"><div class="row"><b>💾 LƯU TRỮ VÀO:</b><select onchange="KHO.imp.kho=this.value;KHO.imp.qs.forEach(q=>{q.ct='';q.cl=''});khoImpReview()">${opt([["chung","Kho chung"],...KHO.khos.map(k=>[k.id,k.name+(k.desc?" — "+k.desc:"")])],I.kho)}</select><button class="btn sm" style="background:#16a34a" onclick="khoNewOpen('imp')">➕ TẠO MỚI</button><button class="btn" style="background:#0f766e" onclick="khoImpSave()">💾 LƯU ${qs.filter(q=>q.ok&&!kiBad(q)).length} CÂU</button></div><div id="kn_imp"></div></div>
  ${nfree?`<div class="muted" style="margin-bottom:6px">📦 ${nfree} câu sẽ lưu <b>không gán bài</b> vào “${esc(khoName(I.kho))}”.${I.kho==="chung"?" <span style=\"color:#b45309\">Nên chọn/tạo kho riêng để dễ tìm.</span>":""}</div>`:""}
  <div class="fb ${miss?"hint":"good"}">${miss?`ℹ ${miss} câu chưa có đáp án (❓) — vẫn lưu được, thầy/cô bổ sung sau. ${aiUrl()?`<button class="btn sm" style="background:#7c3aed" onclick="khoSolve()">✨ AI soạn đáp án</button>`:""}`:"✅ Tất cả câu đã có đáp án."}<br>ℹ Hệ thống chỉ tự phân loại <b>mức độ nhận thức</b> (Biết / Hiểu / Vận dụng). Thầy/cô có thể xếp câu vào <b>thư mục</b> bằng khung bên dưới (không bắt buộc).</div><div id="ki_msg" class="muted"></div>
+ ${(I.dupB||0)+(I.dupK||0)?`<div class="fb bad" style="margin:6px 0">🔁 <b>Phát hiện ${(I.dupB||0)+(I.dupK||0)} câu trùng</b>: ${I.dupB?`${I.dupB} câu lặp lại ngay trong lần nhập này (có thể thầy/cô chọn cùng một tệp hai lần)`:""}${I.dupB&&I.dupK?"; ":""}${I.dupK?`${I.dupK} câu đã có trong ngân hàng`:""}. Các câu trùng được <b>bỏ tích sẵn</b>; thầy/cô vẫn có thể tích lại nếu thật sự muốn lưu.<div class="row" style="margin-top:4px"><button class="btn sm" onclick="khoDupOff()">☐ Bỏ tích tất cả câu trùng</button><button class="btn sec sm" onclick="khoDupRescan()">🔁 Quét lại</button></div></div>`:`<div class="muted" style="margin:4px 0">🔁 Không có câu trùng. <a href="#" onclick="khoDupRescan();return false">Quét lại</a></div>`}
  ${kbHTML()}
  <div class="row" style="margin:6px 0;position:sticky;top:64px;background:#f0fdf4;padding:6px;border-radius:8px;z-index:3;border:1px solid #bbf7d0"><button class="btn sm" onclick="khoSelAllImp(true)">☑ CHỌN TẤT CẢ (${qs.length})</button><button class="btn sec sm" onclick="khoSelAllImp(false)">☐ Bỏ chọn tất cả</button><button class="btn sec sm" onclick="khoSelValid()" title="Chỉ tích các câu đã có đáp án">✔ Chỉ chọn câu có đáp án</button><span class="muted">Đã chọn <b>${qs.filter(q=>q.ok).length}</b>/${qs.length} câu${miss?` · <b>${qs.filter(q=>q.ok&&kiMiss(q)).length}</b> câu chưa có đáp án (vẫn lưu được, bổ sung sau)`:""}</span></div>
 
  <div class="row" style="margin:6px 0"><span>Đặt cho tất cả:</span><select onchange="khoAll('level',+this.value)"><option value="">Mức độ…</option>${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],"")}</select></div>
- <div id="kr_list" style="max-height:52vh;overflow:auto">${qs.map((q,i)=>`<div class="card" style="padding:8px;margin-bottom:6px;${q.ok?"":"opacity:.5"}"><div class="row"><label><input type="checkbox" ${q.ok?"checked":""} onchange="KHO.imp.qs[${i}].ok=this.checked;khoImpReview()"> <b>Câu ${i+1}</b> · ${KTY[q.type]||"Tự luận"}${kiMiss(q)?" ❓":""}</label></div>
+ <div id="kr_list" style="max-height:52vh;overflow:auto">${qs.map((q,i)=>`<div class="card" style="padding:8px;margin-bottom:6px;${q.ok?"":"opacity:.5"}"><div class="row"><label><input type="checkbox" ${q.ok?"checked":""} onchange="KHO.imp.qs[${i}].ok=this.checked;khoImpReview()"> <b>Câu ${i+1}</b> · ${KTY[q.type]||"Tự luận"}${kiMiss(q)?" ❓":""}${q.dup?` <span class="pill" style="background:#fee2e2;color:#b91c1c" title="Nội dung giống câu đã có">🔁 TRÙNG ${q.dup.k==="b"?`với câu ${q.dup.n} trong lần nhập này`:`với câu trong “${esc(q.dup.kho)}”${q.dup.ct?" › "+esc(q.dup.ct):""}`}</span>`:""}</label></div>
   <div class="row" style="margin:3px 0">${kmMini(q)} ${ctChipQ(I.kho,q.ct,q.cl)}</div>
   <div class="row" style="margin:4px 0"><select onchange="KHO.imp.qs[${i}].level=+this.value">${opt([[1,"Biết"],[2,"Hiểu"],[3,"Vận dụng"]],q.level)}</select>${q.type==="mc"?`<select onchange="KHO.imp.qs[${i}].answer=+this.value;khoImpReview()">${opt([[-1,"❓ đáp án"],...q.options.map((_,k)=>[k,"Đáp án "+"ABCD"[k]])],q.answer)}</select>`:""}</div>
   <div>${br(q.question)}</div>${kieHTML("imp",i)}${q.type==="mc"?q.options.map((o,k)=>`<div style="${q.answer===k?"color:#15803d;font-weight:700":""}">${"ABCD"[k]}. ${esc(o)}</div>`).join(""):q.type==="tf"?q.items.map((it,k)=>`<div>${"abcd"[k]}) ${esc(it.text)} → <select onchange="KHO.imp.qs[${i}].items[${k}].answer=this.value===''?null:this.value==='1';khoImpReview()">${opt([["","❓"],[1,"Đúng"],[0,"Sai"]],it.answer==null?"":it.answer?1:0)}</select></div>`).join(""):""}</div>`).join("")}</div>
@@ -2145,15 +2155,17 @@ async function khoSolve(){const I=KHO.imp,todo=I.qs.map((q,i)=>({q,i})).filter(x
    ch.forEach((x,k)=>{const a=r[k];if(!a||a.type!==x.q.type)return;if(a.type==="mc"&&a.answer>=0)x.q.answer=a.answer;if(a.type==="tf"&&a.items.length===x.q.items.length)x.q.items.forEach((it,j)=>it.answer=a.items[j].answer);if(a.explanation)x.q.explanation=a.explanation})}
   khoImpReview()}catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}</span>`)}}
 const khoMapOut=mp=>(mp||[]).map(m=>({g:m.g,ch:m.ch,ls:m.ls||""}));
-async function khoImpSave(){const I=KHO.imp,sel=I.qs.filter(q=>q.ok&&!kiBad(q)),skip=I.qs.filter(q=>q.ok&&kiBad(q));if(!I.qs.some(q=>q.ok))return toast("Chưa tích chọn câu nào","err");
- if(!sel.length)return toast("Chưa tích chọn câu nào","err");
+async function khoImpSave(){const I=KHO.imp;if(I.saving)return;khoDupScan(false);const sel=I.qs.filter(q=>q.ok&&!kiBad(q)),skip=I.qs.filter(q=>q.ok&&kiBad(q)),nd=sel.filter(q=>q.dup).length;if(!I.qs.some(q=>q.ok))return toast("Chưa tích chọn câu nào","err");
+ if(nd&&!confirm(`Còn ${nd} câu TRÙNG đang được tích (trùng trong lần nhập này hoặc với câu đã có trong ngân hàng).\n\nOK = vẫn lưu cả câu trùng\nHủy = quay lại để bỏ tích`)){khoImpReview();return}
+ if(!sel.length){return toast("Chưa tích chọn câu nào","err")}
+ I.saving=true;
  let n=0;const items=[];
  try{for(const q of sel){const imgs=[];for(const m of q.imgs||[]){const id=newId();kiMsg(`⏳ Đang lưu hình… (${n+1}/${sel.length})`);const r=await NET.post("bank_img_put",{id,data:m.data},true);if(!r||!r.ok)throw new Error(r&&r.error==="imgbig"?"Một hình quá lớn":"Không lưu được hình");KHO.img[id]=m.data;imgs.push({id,w:m.w,h:m.h})}
    const id=newId(),o={question:q.question,type:q.type,explanation:q.explanation||"",maps:khoMapOut(q.maps)};if(I.kho&&I.kho!=="chung")o.kho=I.kho;if(q.ct){o.ct=q.ct;if(q.cl)o.cl=q.cl}if(q.type==="mc"){o.options=q.options;o.answer=q.answer}else if(q.type==="tf")o.items=q.items;else o.answer_text=q.answer_text||"";if(imgs.length)o.imgs=imgs;
    items.push({id,grade:q.maps[0]?q.maps[0].g:"",chapter:q.maps[0]?q.maps[0].ch:"",level:q.level,type:q.type,topic:q.topic,src:I.srcName,q:o});n++}
   for(let s=0;s<items.length;s+=15){kiMsg(`⏳ Đang lưu câu hỏi… (${Math.min(items.length,s+15)}/${items.length})`);const r=await NET.post("bank_put",{items:items.slice(s,s+15)},true);if(!r||!r.ok)throw new Error("Không lưu được câu hỏi")}
-  items.forEach(it=>KHO.items.push({...it,created:"vừa xong"}));const kn=khoName(I.kho);KHO.cur=I.kho||"chung";closeModal();toast(`✅ Đã lưu ${items.length} câu vào “${kn}”`);if(V.adm==="kho")khoRender()}
- catch(e){kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}. Các câu đã lưu trước đó vẫn còn trong ngân hàng.</span>`)}}
+  items.forEach(it=>KHO.items.push({...it,created:"vừa xong"}));const kn=khoName(I.kho);I.saving=false;KHO.cur=I.kho||"chung";closeModal();toast(`✅ Đã lưu ${items.length} câu vào “${kn}”`);if(V.adm==="kho")khoRender()}
+ catch(e){I.saving=false;kiMsg(`<span style="color:#b91c1c">${esc(e.message||e)}. Các câu đã lưu trước đó vẫn còn trong ngân hàng.</span>`)}}
 /* ----- sửa một câu đã lưu: lớp/bài, mức độ, kho, hình ----- */
 async function khoNeedImgs(items){const need=[];items.forEach(i=>(i.q.imgs||[]).forEach(m=>{if(m.id&&!KHO.img[m.id])need.push(m.id)}));for(let s=0;s<need.length;s+=6){const r=await NET.post("bank_img_get",{ids:need.slice(s,s+6)},true);if(r&&r.ok)Object.assign(KHO.img,r.imgs)}}
 async function khoEdit(id){const it=KHO.items.find(x=>x.id===id);if(!it)return;toast("⏳ Đang mở…");try{await khoNeedImgs([it])}catch(e){return toast("Không lấy được hình","err")}
