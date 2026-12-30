@@ -1957,7 +1957,7 @@ function khoRender(){const m=$("main");if(!khoOn()){m.innerHTML=`<div class="car
  <div class="row" style="margin-bottom:6px">${tab("*","📚 Tất cả")}${tab("chung","Kho chung")}${KHO.khos.map(k=>tab(k.id,"🗂 "+k.name)).join("")}<button class="btn sm" style="background:#16a34a" onclick="khoNewOpen('page')">➕ TẠO MỚI</button></div><div id="kn_page"></div>
  ${fbar}
  ${ck?`<div class="row muted" style="margin-bottom:6px">${ck.desc?`<span>Đối tượng: <b>${esc(ck.desc)}</b></span>`:""}<button class="btn sec sm" onclick="khoRen()">✏ Đổi tên / mô tả</button><button class="btn warn sm" onclick="khoKhoDel()">🗑 Xóa kho này</button></div>`:""}
- <div class="row" style="margin-bottom:8px"><button class="btn" onclick="khoImport()">⬆ Tải tài liệu vào ngân hàng</button><button class="btn" style="background:#7c3aed" onclick="khoToMix()">🔀 Đưa câu đã chọn vào Trộn đề</button><button class="btn sec" onclick="khoLoad(true)">🔄 Tải lại</button><button class="btn warn sm" onclick="khoDel()">🗑 Xóa câu đã chọn</button></div>
+ <div class="row" style="margin-bottom:8px"><button class="btn" onclick="khoImport()">⬆ Tải tài liệu vào ngân hàng</button>${aiUrl()?`<button class="btn" style="background:#be185d" onclick="khoAutoAssign()" title="AI tự chuyển câu vào đúng kho, thư mục và thư mục con">🤖 TỰ ĐỘNG GÁN CÂU HỎI VÀO NGÂN HÀNG</button>`:""}<button class="btn" style="background:#7c3aed" onclick="khoToMix()">🔀 Đưa câu đã chọn vào Trộn đề</button><button class="btn sec" onclick="khoLoad(true)">🔄 Tải lại</button><button class="btn warn sm" onclick="khoDel()">🗑 Xóa câu đã chọn</button></div>
  <table class="mxmt" style="margin-bottom:4px"><tr><th>Lớp</th><th>Biết</th><th>Hiểu</th><th>Vận dụng</th><th>Tổng</th></tr>${Object.keys(cnt).map(g=>`<tr><td class="h">${g==="_none"?"📦 Chưa gán bài":esc(gName(g))}</td><td>${cnt[g][1]}</td><td>${cnt[g][2]}</td><td>${cnt[g][3]}</td><td><b>${cnt[g][0]}</b></td></tr>`).join("")||'<tr><td colspan="5" class="muted">Chưa có câu hỏi.</td></tr>'}</table>
  <div class="muted" style="font-size:12px;margin-bottom:8px">Câu gán cho nhiều lớp được đếm ở mỗi lớp đó.</div>
  <div class="row" style="margin-bottom:8px"><select onchange="KHO.f.g=this.value;KHO.f.ch='';KHO.page=0;khoRender()"><option value="">Tất cả các lớp</option>${opt([...GR.map(([g,n])=>[g,n]),["_none","📦 Chưa gán bài (lưu tự do)"]],f.g)}</select>
@@ -2006,6 +2006,30 @@ async function ctNew(kind){const C=CTS,k=khoObj(C.khoId);if(!k)return;const name
  try{await khoKhoPut(k);toast("✅ Đã tạo “"+name+"”");window[C.re]()}catch(e){toast(e.message||"Lỗi","err")}}
 function kbCt(on){const I=KHO.imp,S=I.ctS||{},sel=I.qs.filter(q=>q.ok);if(!sel.length)return toast("Hãy tích chọn các câu","err");if(on&&!S.t)return toast("Hãy chọn thư mục","err");
  sel.forEach(q=>{q.ct=on?S.t:"";q.cl=on?(S.l||""):""});toast(on?`✅ Đã đưa vào thư mục ${sel.length} câu`:`Đã bỏ khỏi thư mục ${sel.length} câu`);khoImpReview()}
+/* TỰ ĐỘNG GÁN: AI chuyển câu vào đúng KHO → THƯ MỤC → THƯ MỤC CON (câu đã tích; nếu chưa tích thì các câu đang ở Kho chung / chưa vào thư mục) */
+async function khoAutoAssign(){if(!aiUrl())return toast("Chưa cấu hình AI","err");
+ const picked=KHO.items.filter(i=>KHO.sel.has(i.id)),its=picked.length?picked:KHO.items.filter(i=>(KHO.cur==="*"||khoOf(i)===KHO.cur)&&(khoOf(i)==="chung"||!i.q.ct));
+ const E=[];[...KHO.khos,...((KHO.chungK.topics||[]).length?[{id:"chung",name:"Kho chung",desc:"",topics:KHO.chungK.topics}]:[])].forEach(k=>{
+  if((k.topics||[]).length)k.topics.forEach(t=>{let subs=(t.les||[]).map(l=>({id:l.id,name:l.name}));if(!subs.length){const c=kiCurCh(t.name,"");if(c)subs=c.lessons.map(l=>({id:null,name:bkShort(l.name,60)}))}E.push({k,t,n:k.name+" › "+t.name,subs})});
+  else if(k.id!=="chung")E.push({k,t:null,n:k.name+(k.desc?" — "+k.desc:""),subs:[]})});
+ if(!E.length)return toast("Chưa có kho riêng hoặc thư mục nào để gán. Hãy tạo kho / thư mục trước.","err");
+ if(!its.length)return toast("Không có câu nào cần gán (hãy tích chọn câu muốn gán)");
+ if(!confirm(`AI sẽ tự chuyển ${its.length} câu ${picked.length?"đã tích":"đang ở Kho chung / chưa vào thư mục"} vào đúng kho → thư mục → thư mục con trong ${E.length} nơi đang có, đồng thời điền đáp án cho câu còn thiếu.\n\nTiếp tục?`))return;
+ modal(`<h3>🤖 AI đang gán ${its.length} câu…</h3><div id="ai_prog" class="muted">⏳ Đang bắt đầu…</div>`);const P=t=>{const e=$("ai_prog");if(e)e.innerHTML=t};
+ try{const w=its.map(i=>({question:i.q.question,options:i.q.options,type:i.type,answer:i.q.answer,items:i.q.items?i.q.items.map(x=>({...x})):undefined,explanation:i.q.explanation||"",id:i.id,to:null}));
+  const tj=E.map(x=>({n:x.n,l:x.subs.map(y=>y.name)}));const dirty=new Set();let ng=0;
+  for(let s=0;s<w.length;s+=12){P(`⏳ Xếp vào kho/thư mục ${s}/${w.length}…`);const ch=w.slice(s,s+12);
+   try{const r=await fetch(aiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({mode:"classify",folders:true,toc:tj,items:ch.map((q,k)=>({i:s+k,text:q.question+" "+(q.options||[]).map((o,j)=>"ABCD"[j]+". "+o).join(" ")}))})}),j=await r.json();
+    (j.items||[]).forEach(it=>{const q=w[it.i],T=E[+it.f];if(!q||!T)return;let cl="";const S=T.subs[+it.s];
+     if(S&&T.t){if(!S.id){S.id="cl_"+newId();T.t.les.push({id:S.id,name:S.name});dirty.add(T.k)}cl=S.id}
+     q.to={kho:T.k.id,ct:T.t?T.t.id:"",cl};ng++})}catch(e){}}
+  const miss=w.filter(kiMiss);let na=0;if(miss.length)na=await kiSolveAll(w,(a,b)=>P(`⏳ Xác định đáp án ${a}/${b}…`));
+  for(const k of dirty)await khoKhoPut(k);
+  const mp=new Map(w.map(x=>[x.id,x]));P("⏳ Đang lưu…");
+  await ctPutItems(its,(q,i)=>{const x=mp.get(i.id);if(!x)return;if(x.to){if(x.to.kho==="chung")delete q.kho;else q.kho=x.to.kho;if(x.to.ct){q.ct=x.to.ct;if(x.to.cl)q.cl=x.to.cl;else delete q.cl}else{delete q.ct;delete q.cl}}
+   if(x.aiAns){if(i.type==="mc")q.answer=x.answer;if(x.items)q.items=x.items;if(x.explanation&&!q.explanation)q.explanation=x.explanation;q.aiAns=1}});
+  KHO.sel.clear();closeModal();toast(`✅ AI đã gán ${ng}/${its.length} câu vào kho/thư mục và điền ${na} đáp án`);khoRender()}
+ catch(e){P(`<span style="color:#b91c1c">${esc(e.message||e)}</span> <button class="btn sm" onclick="closeModal();khoLoad(true)">Đóng</button>`)}}
 async function khoAutoExisting(){const kid=KHO.cur;if(kid==="*")return toast("Hãy mở tab của một kho rồi thử lại","err");if(!aiUrl())return toast("Chưa cấu hình AI","err");
  const inK=KHO.items.filter(i=>khoOf(i)===kid),picked=inK.filter(i=>KHO.sel.has(i.id)),mi=i=>kiMiss({type:i.type,answer:i.q.answer,items:i.q.items});
  const its=picked.length?picked:inK.filter(i=>!i.q.ct||mi(i));if(!its.length)return toast("Không có câu nào cần xử lý (đã có thư mục và đáp án)");
